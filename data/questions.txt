@@ -1,0 +1,10 @@
+1|Giao thuc nao hoat dong o tang Giao van (Transport Layer) va dam bao truyen tin cay?|IP|TCP|UDP|ARP|B
+2|Ham nao trong C POSIX dung de theo doi nhieu mo ta file (socket/stdin) cung luc?|select()|fork()|bind()|listen()|A
+3|Port mac dinh cua giao thuc HTTP la bao nhieu?|21|22|80|443|C
+4|Port mac dinh cua giao thuc HTTPS la bao nhieu?|80|443|53|25|B
+5|Tuy chon socket nao cho phep tai su dung dia chi/port ngay sau khi tat Server?|SO_KEEPALIVE|SO_REUSEADDR|SO_BROADCAST|TCP_NODELAY|B
+6|Trong lap trinh TCP Socket, hien tuong nhieu goi tin gui lien tiep bi gop lai khi recv() goi la gi?|Packet Loss|Sticky Packets|IP Fragmentation|Congestion|B
+7|Ham nao chuyen doi so nguyen 16-bit tu Host Byte Order sang Network Byte Order?|htonl()|ntohs()|htons()|inet_ntop()|C
+8|Gia tri tra ve cua ham recv() bang 0 co y nghia gi?|Co loi mang xay ra|Du lieu chua san sang|Doi phuong da dong ket noi TCP|Bo dem day|C
+9|Tin hieu (signal) nao co the lam crash Server khi send() vao socket da bi Client dong?|SIGINT|SIGTERM|SIGPIPE|SIGALRM|C
+10|Thu tu goi ham dung tren TCP Server la gi?|socket -> bind -> listen -> accept|socket -> connect -> listen -> accept|socket -> listen -> bind -> accept|bind -> socket -> accept -> listen|A

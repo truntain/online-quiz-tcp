@@ -1,0 +1,15 @@
+# Build artifacts
+build/
+*.o
+server_app
+client_app
+
+# Runtime data & logs (keep data/.gitkeep and data/questions.txt)
+data/server.log
+data/users.txt
+data/rooms_history.txt
+
+# Editor / OS junk
+.vscode/
+.DS_Store
+Thumbs.db
