@@ -9,6 +9,7 @@ SERVER_SRCS := server/server.c \
                server/logger.c \
                server/auth_handler.c \
                server/storage.c \
+               server/room_manager.c \
                server/exam_handler.c
 
 CLIENT_SRCS := client/client.c \
