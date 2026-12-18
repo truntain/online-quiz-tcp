@@ -10,12 +10,12 @@
 - **Số lượng sinh viên thực hiện:** 03 thành viên
 - **Ghi chú đề tài:** Không có
 
-### 1.2. Danh sách thành viên nhóm & Phân vai chính
-| STT | Họ và tên | Vai trò | Mảng phụ trách chính |
-| :-: | :--- | :--- | :--- |
-| 1 | **Trương Thế Thành** | Nhóm trưởng | Core Server (`select()` I/O Multiplexing), TCP Stream Framing, Xác thực & Quản lý phiên (Auth/Session), Kiểm soát quyền cơ bản, Ghi log hoạt động (`server.log`) |
-| 2 | **Nguyễn Sỹ Vinh** | Thành viên | Lưu trữ bền vững (File/DB Storage), Ngân hàng câu hỏi, Nghiệp vụ Luyện tập & Phòng thi, Thuật toán trộn đề, Chấm điểm & Bộ kiểm tra hết giờ trên Server |
-| 3 | **Nguyễn Phạm Anh Tuấn** | Thành viên | Ứng dụng Client, Giao diện điều hướng CLI/TUI, Màn hình Phòng chờ thời gian thực, Giao diện làm bài tích hợp bộ đếm ngược (`select()` stdin + socket) & Tự động nộp bài |
+### 1.2. Danh sách thành viên nhóm & Phân vai chính (Cân bằng 20 điểm theo trục Lập trình mạng)
+| STT | Họ và tên | Vai trò | Tỷ trọng điểm | Mảng phụ trách chính (End-to-End: Server Socket + Giao thức + Client) |
+| :-: | :--- | :--- | :-: | :--- |
+| 1 | **Trương Thế Thành** | Nhóm trưởng | **6.0 / 20** | Core TCP Server (`select()` + timer 1s, `SIGPIPE`), Kết nối TCP Client (`net_client.c`, `client.c`), Đăng ký/Đăng nhập/Quản lý phiên (`auth_handler.c`, `session.c`, `users.txt`, `ui_auth_loop`) |
+| 2 | **Nguyễn Sỹ Vinh** | Thành viên | **7.0 / 20** | Kiểm soát quyền truy cập (`401`/`403`), Quản lý vòng đời Phòng thi (`CREATE_ROOM`, `LIST_ROOMS`, `JOIN_ROOM`, `LEAVE_ROOM`, `VIEW_RESULTS`), Lưu trữ bền vững `rooms_history.txt`, Màn hình Danh sách/Phòng chờ realtime (`select()` stdin + socket) & Bảng điểm |
+| 3 | **Nguyễn Phạm Anh Tuấn** | Thành viên | **7.0 / 20** | Xử lý truyền dòng TCP (`common/framing.c` chống dính/phân mảnh gói đề thi lớn), Chế độ Luyện tập (`START_PRACTICE`, `SUBMIT_PRACTICE`), Ngân hàng câu hỏi (`questions.txt`) & trộn đề, Bắt đầu thi & Broadcast đề (`START_EXAM`), Nộp bài sớm/hết giờ (`SAVE_ANS`, `SUBMIT_EXAM`, `exam_tick_check()` 1Hz), Client làm bài đếm ngược (`exam_runner.c` dùng `select()`), Ghi log hoạt động (`server/logger.c`) |
 
 ### 1.3. Nguyên văn mô tả của giảng viên
 > **Các chức năng cần cung cấp:**
@@ -37,20 +37,20 @@
 
 | STT | Nguyên văn yêu cầu của giảng viên | Điểm | Giải thích tiêu chí đạt điểm tối đa | Phụ trách chính |
 | :-: | :--- | :-: | :--- | :--- |
-| **1** | **Xử lý truyền dòng** | **1.0** | Xử lý triệt để hiện tượng phân mảnh (fragmentation) và dính gói tin TCP (sticky packets) bằng ký tự kết thúc dòng `\n` (hỗ trợ cả `\r\n`) kết hợp bộ đệm đọc riêng cho từng socket trên cả Client và Server. | Trương Thế Thành |
+| **1** | **Xử lý truyền dòng** | **1.0** | Xử lý triệt để hiện tượng phân mảnh (fragmentation) và dính gói tin TCP (sticky packets) bằng ký tự kết thúc dòng `\n` (hỗ trợ cả `\r\n`) kết hợp bộ đệm đọc riêng cho từng socket trên cả Client và Server (đặc biệt khi gửi/nhận đề thi lớn 4–16KB). | Nguyễn Phạm Anh Tuấn |
 | **2** | **Cài đặt cơ chế vào/ra socket trên server** | **2.0** | Sử dụng cơ chế **I/O Multiplexing (`select()` / `poll()`)** phục vụ đồng thời nhiều Client trên 1 tiến trình/luồng duy nhất, không bị chặn (blocking) và không treo khi Client ngắt kết nối. | Trương Thế Thành |
-| **3** | **Đăng ký và quản lý tài khoản** | **2.0** | Tạo tài khoản mới, kiểm tra hợp lệ cú pháp & chống trùng `username`, lưu trữ bền vững xuống file/DB (tắt bật lại Server không mất tài khoản). | Trương Thế Thành & Nguyễn Sỹ Vinh |
-| **4** | **Đăng nhập và quản lý phiên** | **2.0** | Xác thực tài khoản/mật khẩu, gắn phiên (`session`) với `sockfd`, chặn đăng nhập trùng 1 tài khoản trên 2 Client cùng lúc, dọn dẹp phiên sạch sẽ khi `LOGOUT` hoặc đứt kết nối đột ngột (`Ctrl+C`). | Trương Thế Thành |
-| **5** | **Kiểm soát quyền truy cập** | **1.0** | Chặn mọi lệnh nghiệp vụ nếu chưa đăng nhập (`401`); chỉ chủ phòng (người tạo phòng) mới được bắt đầu thi (`403`); không cho tham gia phòng đang diễn ra hoặc đã kết thúc (`403`). | Trương Thế Thành & Nguyễn Sỹ Vinh |
-| **6** | **Tham gia chế độ luyện tập** | **1.0** | Người dùng chọn số lượng câu hỏi và thời gian làm bài, nhận đề ngẫu nhiên, làm bài, nộp bài (hoặc hết giờ tự nộp) và nhận ngay số câu trả lời đúng. | Nguyễn Sỹ Vinh & Nguyễn Phạm Anh Tuấn |
-| **7** | **Tạo phòng thi** | **2.0** | Tạo phòng mới với tên phòng, số lượng câu hỏi, thời gian thi (giây); khởi tạo trạng thái mặc định là `WAITING` (*Chưa bắt đầu*) và gán người tạo làm chủ phòng (`host`). | Nguyễn Sỹ Vinh |
-| **8** | **Xem danh sách phòng thi** | **1.0** | Liệt kê tất cả phòng thi kèm thông tin chi tiết (ID, tên phòng, chủ phòng, số câu, thời gian, số người tham gia) và trạng thái chính xác (*Chưa bắt đầu*, *Đang diễn ra*, *Đã kết thúc*). | Nguyễn Sỹ Vinh & Nguyễn Phạm Anh Tuấn |
-| **9** | **Tham gia vào phòng thi** | **2.0** | Thí sinh chọn phòng ở trạng thái *Chưa bắt đầu* để vào phòng chờ; từ chối nếu phòng đang thi, đã kết thúc, hoặc thí sinh đang ở trong một phòng thi khác. | Nguyễn Sỹ Vinh & Nguyễn Phạm Anh Tuấn |
-| **10** | **Bắt đầu bài thi** | **1.0** | Chủ phòng gửi lệnh bắt đầu $\rightarrow$ đổi trạng thái phòng sang `ONGOING` (*Đang diễn ra*), trộn ngẫu nhiên bộ câu hỏi không trùng lặp và gửi đồng loạt (broadcast) đề thi tới mọi thí sinh trong phòng. | Nguyễn Sỹ Vinh |
-| **11** | **Nộp bài** | **3.0** | Hỗ trợ trọn vẹn cả 2 trường hợp: **(1)** Nộp bài sớm trước khi hết giờ và **(2)** Tự động thu/chốt bài khi hết giờ; Server chấm chính xác số câu đúng và thông báo kết quả cho từng thí sinh. | Nguyễn Sỹ Vinh & Nguyễn Phạm Anh Tuấn |
-| **12** | **Xem kết quả thi của các phòng thi** | **1.0** | Cho phép truy vấn và hiển thị bảng điểm (danh sách thí sinh, số câu đúng/tổng số câu, trạng thái nộp) của các phòng có trạng thái `FINISHED` (*Đã kết thúc*), lưu bền vững trên đĩa. | Nguyễn Sỹ Vinh & Nguyễn Phạm Anh Tuấn |
-| **13** | **Ghi log hoạt động** | **1.0** | Ghi đầy đủ lịch sử hoạt động theo thời gian thực (timestamp, IP:Port của Client, username, lệnh thực hiện, mã phản hồi & chi tiết) ra file `data/server.log`. | Trương Thế Thành |
-| | **TỔNG CỘNG** | **20.0** | | |
+| **3** | **Đăng ký và quản lý tài khoản** | **2.0** | Tạo tài khoản mới, kiểm tra hợp lệ cú pháp & chống trùng `username`, lưu trữ bền vững xuống `data/users.txt` (tắt bật lại Server không mất tài khoản), kèm luồng Đăng ký phía Client. | Trương Thế Thành |
+| **4** | **Đăng nhập và quản lý phiên** | **2.0** | Xác thực tài khoản/mật khẩu, gắn phiên (`session`) với `sockfd`, chặn đăng nhập trùng 1 tài khoản trên 2 Client cùng lúc, dọn dẹp phiên sạch sẽ khi `LOGOUT` hoặc đứt kết nối đột ngột (`Ctrl+C`), kèm luồng Đăng nhập phía Client. | Trương Thế Thành |
+| **5** | **Kiểm soát quyền truy cập** | **1.0** | Chặn mọi lệnh nghiệp vụ nếu chưa đăng nhập (`401`); chỉ chủ phòng (người tạo phòng) mới được bắt đầu thi (`403`); không cho tham gia phòng đang diễn ra/đã kết thúc (`403`); không cho xem điểm phòng chưa kết thúc (`403`). | Nguyễn Sỹ Vinh |
+| **6** | **Tham gia chế độ luyện tập** | **1.0** | Người dùng chọn số lượng câu hỏi và thời gian làm bài, Server nạp ngân hàng câu hỏi & trộn đề ngẫu nhiên, Client làm bài/nộp bài (hoặc hết giờ tự nộp) và nhận ngay số câu trả lời đúng. | Nguyễn Phạm Anh Tuấn |
+| **7** | **Tạo phòng thi** | **2.0** | Tạo phòng mới với tên phòng, số lượng câu hỏi, thời gian thi (giây); khởi tạo trạng thái mặc định là `WAITING` (*Chưa bắt đầu*) và gán người tạo làm chủ phòng (`host`), kèm luồng Tạo phòng trên Client. | Nguyễn Sỹ Vinh |
+| **8** | **Xem danh sách phòng thi** | **1.0** | Liệt kê tất cả phòng thi kèm thông tin chi tiết (ID, tên phòng, chủ phòng, số câu, thời gian, số người tham gia) và trạng thái chính xác (*Chưa bắt đầu*, *Đang diễn ra*, *Đã kết thúc*), hiển thị bảng rõ ràng trên Client. | Nguyễn Sỹ Vinh |
+| **9** | **Tham gia vào phòng thi** | **2.0** | Thí sinh chọn phòng ở trạng thái *Chưa bắt đầu* để vào phòng chờ (`JOIN_ROOM`/`LEAVE_ROOM`); từ chối nếu phòng đang thi, đã kết thúc, hoặc đang ở phòng khác; màn hình phòng chờ realtime dùng `select(STDIN, sockfd)`. | Nguyễn Sỹ Vinh |
+| **10** | **Bắt đầu bài thi** | **1.0** | Chủ phòng gửi lệnh `START_EXAM` $\rightarrow$ đổi trạng thái phòng sang `ONGOING` (*Đang diễn ra*), trộn ngẫu nhiên bộ câu hỏi không trùng lặp và **broadcast** đề thi tới mọi thí sinh trong phòng. | Nguyễn Phạm Anh Tuấn |
+| **11** | **Nộp bài** | **3.0** | Hỗ trợ trọn vẹn cả 2 trường hợp: **(1)** Nộp bài sớm trước khi hết giờ và **(2)** Tự động thu/chốt bài khi hết giờ (`exam_tick_check()` 1Hz trên Server + đồng hồ đếm ngược `select()` trên Client); chấm chính xác số câu đúng và thông báo kết quả. | Nguyễn Phạm Anh Tuấn |
+| **12** | **Xem kết quả thi của các phòng thi** | **1.0** | Truy vấn (`VIEW_RESULTS`) và hiển thị bảng điểm (danh sách thí sinh, số câu đúng/tổng số câu, trạng thái nộp) của các phòng `FINISHED` (*Đã kết thúc*), lưu bền vững trên đĩa (`data/rooms_history.txt`). | Nguyễn Sỹ Vinh |
+| **13** | **Ghi log hoạt động** | **1.0** | Ghi đầy đủ lịch sử hoạt động theo thời gian thực (timestamp, IP:Port của Client, username, lệnh thực hiện, mã phản hồi & chi tiết) ra file `data/server.log` cho mọi lệnh Auth, Phòng thi, Luyện tập, Nộp bài và Hết giờ. | Nguyễn Phạm Anh Tuấn |
+| | **TỔNG CỘNG** | **20.0** | **Phân bổ đều theo barem & gắn chặt lý thuyết LTM:** Thành **6.0 đ** (3 mục) \| Vinh **7.0 đ** (5 mục) \| Tuấn **7.0 đ** (5 mục) | *(1 người/mục)* |
 
 ---
 
@@ -341,34 +341,37 @@ sequenceDiagram
 
 ## 7. Phân công Công việc Chi tiết & Lộ trình Thực hiện (14 ngày)
 
-### 7.1. Phân chia Module cụ thể cho 3 thành viên
+### 7.1. Phân chia Module cụ thể cho 3 thành viên (Vertical Slice — Cả 3 đều làm Lập trình mạng)
 
-#### 1. Trương Thế Thành (Core Server + Framing + Auth/Session + Logger)
-- **`common/protocol.h` & `common/types.h`:** Định nghĩa mã lệnh, mã lỗi, giới hạn hằng số dùng chung cho cả nhóm.
-- **`common/framing.h/.c`:** Viết bộ đệm dòng `LineBuffer`, hàm `recv_next_line()` và `send_line()` xử lý triệt để dính/phân mảnh gói TCP (dùng chung cho cả Server và Client).
-- **`server/server.c`:** Khởi tạo TCP listening socket (`SO_REUSEADDR`), vòng lặp `select()` với `timeout = 1s`, gọi bộ định tuyến lệnh (dispatcher) và gọi hàm `exam_tick_check()` mỗi giây.
-- **`server/session.h/.c` & `server/auth_handler.h/.c`:** Quản lý mảng kết nối `ClientSession`, xử lý `REGISTER`, `LOGIN`, `LOGOUT`, chặn đăng nhập trùng tài khoản, tự động thu hồi phiên khi Client ngắt kết nối đột ngột (`recv() <= 0`), hàm middleware kiểm tra đã đăng nhập.
-- **`server/logger.h/.c`:** Ghi nhật ký chuẩn hóa ra `data/server.log` (che mật khẩu khi log lệnh `LOGIN`/`REGISTER`).
+#### 1. Trương Thế Thành — **6.0 điểm** (Yêu cầu #2, #3, #4: Core TCP Server + Auth/Session End-to-End)
+- **`common/protocol.h` & `common/types.h`:** Định nghĩa mã lệnh, mã lỗi, giới hạn hằng số và `struct` dùng chung cho cả nhóm.
+- **`server/server.c` (#2 - 2.0đ):** Khởi tạo TCP listening socket (`SO_REUSEADDR`, bỏ qua `SIGPIPE`), vòng lặp `select()` với `timeout = 1s`, bộ định tuyến lệnh (dispatcher), gọi `exam_tick_check()` mỗi giây và dọn dẹp khi Client ngắt kết nối đột ngột.
+- **`server/session.h/.c`, `server/auth_handler.h/.c` & phần `users.txt` trong `server/storage.c` (#3 - 2.0đ, #4 - 2.0đ):** Quản lý mảng phiên `ClientSession`, xử lý `REGISTER` (kiểm tra hợp lệ, chống trùng, lưu `data/users.txt`), `LOGIN` (chặn đăng nhập trùng 2 nơi), `LOGOUT` và thu hồi phiên khi rớt mạng.
+- **`client/net_client.h/.c`, `client/client.c` & hàm `ui_auth_loop()` trong `client/ui_menu.c`:** Kết nối TCP tới Server (`./client_app <ip> <port>`), chế độ `--raw` test giao thức, và màn hình Đăng ký / Đăng nhập phía Client (`ui_auth_loop()`).
 
-#### 2. Nguyễn Sỹ Vinh (Storage + Ngân hàng câu hỏi + Nghiệp vụ Luyện tập & Phòng thi)
-- **`data/questions.txt`:** Biên soạn bộ dữ liệu mẫu 40–50 câu hỏi trắc nghiệm chuẩn định dạng (về Lập trình mạng / Hệ điều hành / Ngôn ngữ C).
-- **`server/storage.h/.c`:** Đọc `questions.txt` lên RAM khi khởi động Server; đọc/ghi bền vững `users.txt` và `rooms_history.txt`.
-- **`server/exam_handler.h/.c`:**
-  - Thuật toán trộn mảng Fisher–Yates chọn $K$ câu hỏi ngẫu nhiên không trùng lặp.
-  - Xử lý `START_PRACTICE`, `SUBMIT_PRACTICE`.
-  - Quản lý vòng đời phòng thi (`WAITING` $\rightarrow$ `ONGOING` $\rightarrow$ `FINISHED`): `CREATE_ROOM`, `LIST_ROOMS`, `JOIN_ROOM`, `LEAVE_ROOM`, `START_EXAM` (broadcast đề thi), `SAVE_ANS`, `SUBMIT_EXAM`, `VIEW_RESULTS`.
-  - Xử lý trường hợp thí sinh hoặc chủ phòng bị rớt mạng giữa chừng (`on_client_disconnect_exam_cleanup`).
-  - Hàm `exam_tick_check(time_t now)`: Kiểm tra các phòng đang thi quá thời gian để tự động thu bài, chấm điểm, gửi `EXAM_ENDED` và lưu kết quả xuống file.
+#### 2. Nguyễn Sỹ Vinh — **7.0 điểm** (Yêu cầu #5, #7, #8, #9, #12: Phân quyền + Quản lý Phòng thi + Lưu lịch sử End-to-End)
+- **Kiểm soát quyền truy cập (#5 - 1.0đ):** Hoàn thiện kiểm tra quyền trong `server/exam_handler.c` (`403|NOT_ROOM_HOST`, `403|ROOM_NOT_WAITING`, `403|ALREADY_IN_ROOM`, `403|ROOM_NOT_FINISHED`, `403|CANNOT_LEAVE_ONGOING`) phối hợp với lớp chặn `401|NOT_LOGGED_IN` ở `server.c`.
+- **Quản lý vòng đời Phòng thi trên Server (`server/exam_handler.c` -- #7 - 2.0đ, #8 - 1.0đ, #9 - 2.0đ, #12 - 1.0đ):**
+  - Xử lý `CREATE_ROOM` (khởi tạo phòng `WAITING`, gán `host`), `LIST_ROOMS` (đóng gói danh sách phòng phân tách `;` và `~`), `JOIN_ROOM`, `LEAVE_ROOM`, `VIEW_RESULTS`.
+  - Xử lý ngắt kết nối trong phòng chờ (`exam_on_disconnect`: xóa thí sinh hoặc hủy/nhường quyền chủ phòng).
+- **Lưu trữ lịch sử phòng thi (`server/storage.c`):** Cài đặt `storage_append_room_history()` và `storage_load_room_history()` đọc/ghi bền vững `data/rooms_history.txt` để giữ lại phòng & bảng điểm sau khi restart Server.
+- **Giao diện & Luồng mạng Phòng thi phía Client (`client/ui_menu.c`):**
+  - Hoàn thiện `ui_main_loop()` (điều phối tạo phòng, hiển thị bảng danh sách phòng `LIST_ROOMS`, tham gia phòng, xem bảng điểm `VIEW_RESULTS`, đăng xuất).
+  - Cài đặt `ui_waiting_room_loop()` dùng **`select(STDIN_FILENO, sockfd)`** để vừa chờ bản tin `EXAM_STARTED` đẩy bất đồng bộ từ Server vừa cho phép chủ phòng gõ bắt đầu thi hoặc thí sinh rời phòng (`LEAVE_ROOM`).
 
-#### 3. Nguyễn Phạm Anh Tuấn (Client Core + UI Menu + Phòng chờ & Bộ đếm ngược làm bài)
-- **`client/client.c` & `client/net_client.h/.c`:** Kết nối tới Server qua IP/Port dòng lệnh (`./client 127.0.0.1 8888`), tích hợp `framing.c` để gửi/nhận dòng tin an toàn.
-- **`client/ui_menu.h/.c`:**
-  - Màn hình Chào mừng (Đăng nhập / Đăng ký / Thoát).
-  - Menu Chính sau đăng nhập (Chế độ luyện tập, Tạo phòng thi, Xem danh sách phòng thi, Tham gia phòng thi, Xem kết quả các phòng đã kết thúc, Đăng xuất).
-  - Màn hình Phòng chờ: Chủ phòng có lựa chọn bấm `START_EXAM` hoặc hủy phòng; Thí sinh dùng `select()` vừa chờ bản tin `EXAM_STARTED` từ Server vừa cho phép nhấn phím rời phòng chờ (`LEAVE_ROOM`).
-- **`client/exam_runner.h/.c`:**
-  - Phân tách chuỗi `<ds_cau_hoi>` và hiển thị từng câu hỏi rõ ràng, cho phép chọn/đổi đáp án `A/B/C/D`, xem lại danh sách câu đã làm và nộp bài sớm.
-  - Sử dụng `select()` kết hợp `STDIN_FILENO` và `sockfd` với `timeout = 1s` để cập nhật thời gian còn lại, tự động gửi `SUBMIT_EXAM` ngay khi đồng hồ đếm ngược chạm `0` hoặc nhận ngay bản tin `EXAM_ENDED` từ Server.
+#### 3. Nguyễn Phạm Anh Tuấn — **7.0 điểm** (Yêu cầu #1, #6, #10, #11, #13: Framing + Luyện tập + Broadcast Đề + Nộp bài/Timer + Logger End-to-End)
+- **Xử lý truyền dòng TCP (`common/framing.h/.c` -- #1 - 1.0đ):** Tiếp quản bộ đệm dòng `LineBuffer` (đã có khung Base), kiểm thử & đảm bảo xử lý triệt để dính/phân mảnh gói tin (TC01, TC02) đặc biệt khi truyền nhận đề thi kích thước lớn (4–16KB) ở `START_PRACTICE`/`START_EXAM` và `SUBMIT_EXAM`.
+- **Ngân hàng câu hỏi & Nạp câu hỏi (`data/questions.txt` & `storage_load_questions()` trong `server/storage.c`):** Mở rộng `data/questions.txt` lên 40–50 câu hỏi chuẩn định dạng và cài đặt parser nạp lên RAM trong `exam_init()`.
+- **Chế độ Luyện tập (#6 - 1.0đ):** Xử lý `START_PRACTICE` (thuật toán trộn Fisher–Yates chọn $K$ câu không trùng, gửi đề không kèm đáp án) và `SUBMIT_PRACTICE` (chấm điểm và trả kết quả) trên Server.
+- **Bắt đầu thi & Broadcast Đề (#10 - 1.0đ):** Xử lý `START_EXAM` trên Server — đổi phòng sang `ONGOING`, ghi `start_time`, trộn đề và **broadcast** đồng loạt `200|EXAM_STARTED|...` tới mọi thí sinh trong phòng.
+- **Nộp bài Sớm & Hết giờ (#11 - 3.0đ):**
+  - Trên Server (`server/exam_handler.c`): Xử lý `SAVE_ANS`, `SUBMIT_EXAM` (chấm điểm nộp sớm `EARLY`, trả `SUBMIT_ACK`) và hàm **`exam_tick_check(now)`** chạy mỗi 1s từ vòng lặp `select()` để tự chốt phòng quá giờ, chấm các thí sinh chưa nộp (`TIMEOUT`), lưu lịch sử và đẩy `EXAM_ENDED` tới từng thí sinh.
+  - Trên Client (`client/exam_runner.c`): Cài đặt `run_practice_ui()` và `run_exam_ui()` — tách chuỗi `<ds_cau_hoi>`, hiển thị câu hỏi, dùng **`select(STDIN_FILENO, sockfd)` với `timeout = 1s`** đếm ngược thời gian thực, cho phép nộp sớm, tự gửi `SUBMIT_EXAM` khi hết giờ và xử lý ngay bản tin `EXAM_ENDED` từ Server.
+- **Ghi log hoạt động (#13 - 1.0đ):** Bảo trì và hoàn thiện `server/logger.h/.c` (đã có khung Base), đảm bảo mọi sự kiện nghiệp vụ mới (luyện tập, tạo/vào phòng, bắt đầu thi, nộp bài, hết giờ tự chốt) đều được ghi đầy đủ ra `data/server.log` với timestamp, `IP:Port`, `username`, lệnh và mã phản hồi.
+
+> **Lưu ý quan trọng khi phối hợp nhóm & chuẩn bị vấn đáp:**
+> 1. **Tránh xung đột Git (Merge Conflict) giữa Vinh và Tuấn:** Hiện tại ở Project Base, cả Vinh và Tuấn cùng có `TODO` trong `server/exam_handler.c` và `server/storage.c`. Khi bắt đầu Giai đoạn 2, hai bạn nên tách riêng file độc lập — ví dụ Vinh tách phần quản lý phòng & lưu lịch sử sang `server/room_manager.h/.c` (và `client/ui_room.h/.c`), Tuấn tách phần nạp/trộn ngân hàng câu hỏi sang `server/question_bank.h/.c` và giữ `server/exam_handler.h/.c` cho luồng luyện tập/thi/chấm điểm/timer — rồi cập nhật lại `Makefile` để code song song không bị đụng file nhau.
+> 2. **Nắm chắc phần kế thừa từ Project Base (`#1 framing.c` và `#13 logger.c`):** Vì Thành đã dựng sẵn khung cho 2 module này để cả nhóm chạy được Base sớm, Tuấn (người phụ trách chính #1 và #13) cần đọc kỹ cơ chế `LineBuffer` + `memmove()` chống dính/phân mảnh gói TCP, tự viết & chạy kiểm thử **TC01 / TC02** với gói đề thi kích thước lớn (4–16KB), đồng thời tự bổ sung lời gọi `logger_log()` cho toàn bộ lệnh luyện tập, thi, nộp bài và tự chốt hết giờ để nắm chắc 100% khi vấn đáp.
 
 ---
 
@@ -410,30 +413,30 @@ Toàn bộ **Project Base** (khung thư mục, `Makefile`, giao ước `common/`
 | `Makefile` | Biên dịch chuẩn `gcc -Wall -Wextra -g -Icommon`, sinh 2 binary `server_app` và `client_app`, có sẵn `all`, `server`, `client`, `clean`, `run-server`, `run-client`. | **Đã tạo** |
 | `README.md` | Hướng dẫn môi trường WSL/Linux, lệnh `make`, lệnh chạy Server/Client, danh sách `TODO` cho từng thành viên và quy ước nhánh Git. | **Đã tạo** |
 
-### 8.2. Nhóm 2: Tầng giao ước dùng chung (`common/`) — *Thành phụ trách*
+### 8.2. Nhóm 2: Tầng giao ước dùng chung (`common/`) — *Thành (`protocol`/`types`) & Tuấn (`framing` #1)*
 | File | Nội dung đã cài đặt | Trạng thái |
 | :--- | :--- | :---: |
-| `common/protocol.h` | Toàn bộ hằng số: `DEFAULT_PORT (8888)`, `MAX_LINE_LEN (16384)`, `MAX_CLIENTS (64)`, `MAX_ROOMS (50)`, `MAX_QUESTIONS (200)`, ký tự phân tách (`\|`, `;`, `~`, `,`, `:`), tên 13 lệnh và mã phản hồi (`200`, `400`, `401`, `403`, `404`). | **Hoàn chỉnh** |
-| `common/types.h` | Các `enum` & `struct` dùng chung: `RoomStatus`, `SubmitStatus`, `Question`, `RoomSummary`, `ResultEntry`. | **Hoàn chỉnh** |
-| `common/framing.h` & `common/framing.c` | Cấu trúc `LineBuffer` và các hàm `lb_init()`, `lb_recv_data()`, `lb_pop_line()`, `send_all()`, `send_line()` xử lý triệt để dính/phân mảnh gói TCP theo `\n` (hỗ trợ `\r\n`). | **Hoàn chỉnh** |
+| `common/protocol.h` | *(Thành)* Toàn bộ hằng số: `DEFAULT_PORT (8888)`, `MAX_LINE_LEN (16384)`, `MAX_CLIENTS (64)`, `MAX_ROOMS (50)`, `MAX_QUESTIONS (200)`, ký tự phân tách (`\|`, `;`, `~`, `,`, `:`), tên 13 lệnh và mã phản hồi (`200`, `400`, `401`, `403`, `404`). | **Hoàn chỉnh** |
+| `common/types.h` | *(Thành)* Các `enum` & `struct` dùng chung: `RoomStatus`, `SubmitStatus`, `Question`, `RoomSummary`, `ResultEntry`. | **Hoàn chỉnh** |
+| `common/framing.h` & `common/framing.c` | *(Base Thành tạo sẵn, Tuấn tiếp quản #1)* Cấu trúc `LineBuffer` và các hàm `lb_init()`, `lb_recv_data()`, `lb_pop_line()`, `send_all()`, `send_line()` xử lý dính/phân mảnh gói TCP; Tuấn chịu trách nhiệm test & bảo đảm truyền gói đề thi lớn. | **Base + Tuấn tiếp quản** |
 
-### 8.3. Nhóm 3: Khung Server (`server/`) — *Thành (Core/Auth/Log) & Vinh (Storage/Exam)*
+### 8.3. Nhóm 3: Khung Server (`server/`)
 | File | Nội dung đã cài đặt & Việc cần làm tiếp | Trạng thái |
 | :--- | :--- | :---: |
-| `server/server.c` | Khởi tạo socket (`SO_REUSEADDR`, bỏ qua `SIGPIPE`), vòng lặp `select()` với `timeout = 1s`, tách dòng bằng `framing.c`, kiểm quyền `401\|NOT_LOGGED_IN`, gọi `exam_tick_check()` mỗi giây và dọn phiên khi ngắt kết nối. | **Chạy được** |
-| `server/session.h/.c` | Quản lý mảng `ClientSession`, tìm theo `sockfd` và `username`, dọn dẹp sạch khi ngắt kết nối. | **Hoàn chỉnh** |
-| `server/logger.h/.c` | Ghi nhật ký chuẩn hóa ra `data/server.log` kèm `fflush()`, tự động che mật khẩu `***` với lệnh `LOGIN`/`REGISTER`. | **Hoàn chỉnh** |
-| `server/auth_handler.h/.c` | Xử lý `REGISTER`, `LOGIN` (kiểm tra hợp lệ + chặn đăng nhập trùng 2 nơi), `LOGOUT`. | **Chạy được** |
-| `server/storage.h/.c` | Đã cài đặt đọc/ghi `data/users.txt` để test Auth ngay; giữ stub `TODO(Vinh)` cho `storage_load_questions()`, `storage_append_room_history()`, `storage_load_room_history()`. | **Base + `TODO(Vinh)`** |
-| `server/exam_handler.h/.c` | Chốt sẵn 4 chữ ký hàm `exam_init()`, `handle_exam_command()`, `exam_tick_check()`, `exam_on_disconnect()` (tạm trả `400\|NOT_IMPLEMENTED` để Vinh điền nghiệp vụ). | **Stub + `TODO(Vinh)`** |
+| `server/server.c` | *(Thành)* Khởi tạo socket (`SO_REUSEADDR`, bỏ qua `SIGPIPE`), vòng lặp `select()` với `timeout = 1s`, tách dòng bằng `framing.c`, chặn `401\|NOT_LOGGED_IN`, gọi `exam_tick_check()` mỗi giây và dọn phiên khi ngắt kết nối. | **Hoàn chỉnh (Thành)** |
+| `server/session.h/.c` | *(Thành)* Quản lý mảng `ClientSession`, tìm theo `sockfd` và `username`, dọn dẹp sạch khi ngắt kết nối. | **Hoàn chỉnh (Thành)** |
+| `server/auth_handler.h/.c` | *(Thành)* Xử lý `REGISTER`, `LOGIN` (kiểm tra hợp lệ + chặn đăng nhập trùng 2 nơi), `LOGOUT`. | **Hoàn chỉnh (Thành)** |
+| `server/logger.h/.c` | *(Base Thành tạo sẵn, Tuấn tiếp quản #13)* Ghi nhật ký chuẩn hóa ra `data/server.log` kèm `fflush()`, tự động che mật khẩu `***`. Tuấn bổ sung log cho mọi lệnh phòng thi, luyện tập, nộp bài & hết giờ. | **Base + `TODO(Tuan)`** |
+| `server/storage.h/.c` | Đã cài đặt đọc/ghi `data/users.txt` *(Thành)*. Stub `TODO(Tuan)` cho `storage_load_questions()`; stub `TODO(Vinh)` cho `storage_append_room_history()`, `storage_load_room_history()`. | **Base + `TODO(Vinh/Tuan)`** |
+| `server/exam_handler.h/.c` | Chốt sẵn 4 hàm `exam_init()`, `handle_exam_command()`, `exam_tick_check()`, `exam_on_disconnect()`. `TODO(Vinh)`: quản lý phòng (`CREATE/LIST/JOIN/LEAVE/VIEW_RESULTS` + quyền `403`); `TODO(Tuan)`: luyện tập, `START_EXAM` broadcast, `SAVE_ANS`/`SUBMIT_EXAM` & `exam_tick_check()`. | **Stub + `TODO(Vinh/Tuan)`** |
 
-### 8.4. Nhóm 4: Khung Client (`client/`) — *Tuấn phát triển tiếp*
+### 8.4. Nhóm 4: Khung Client (`client/`)
 | File | Nội dung đã cài đặt & Việc cần làm tiếp | Trạng thái |
 | :--- | :--- | :---: |
-| `client/net_client.h/.c` | Kết nối TCP `net_connect()`, gửi dòng `net_send_cmd()`, đọc dòng `net_recv_line()` dùng chung `common/framing.c`, ngắt kết nối `net_disconnect()`. | **Hoàn chỉnh** |
-| `client/client.c` | Nhận `<server_ip> [port]`, kết nối Server và chạy console gửi lệnh raw dùng `select(STDIN_FILENO, sockfd)` làm mẫu realtime. `TODO(Tuan)`: thay `run_raw_console()` bằng `ui_auth_loop()` + `ui_main_loop()`. | **Chạy được (Console mẫu)** |
-| `client/ui_menu.h/.c` | Chốt struct `ClientContext` và chữ ký `ui_auth_loop()`, `ui_main_loop()`, `ui_waiting_room_loop()`. | **Stub + `TODO(Tuan)`** |
-| `client/exam_runner.h/.c` | Chốt chữ ký `run_practice_ui()`, `run_exam_ui()` nhận trực tiếp chuỗi `<ds_cau_hoi>` từ Server. | **Stub + `TODO(Tuan)`** |
+| `client/net_client.h/.c` | *(Thành)* Kết nối TCP `net_connect()`, gửi dòng `net_send_cmd()`, đọc dòng `net_recv_line()` dùng chung `common/framing.c`, ngắt kết nối `net_disconnect()`. | **Hoàn chỉnh (Thành)** |
+| `client/client.c` | *(Thành)* Nhận `<server_ip> [port] [--raw]`, chạy mặc định luồng `ui_auth_loop()` $\rightarrow$ `ui_main_loop()`, đồng thời giữ cờ `--raw` để test giao thức trực tiếp. | **Hoàn chỉnh (Thành)** |
+| `client/ui_menu.h/.c` | Đã cài đặt hoàn chỉnh `ui_auth_loop()` *(Thành)* cho Đăng ký / Đăng nhập / Thoát; giữ stub `TODO(Vinh)` cho `ui_main_loop()` & `ui_waiting_room_loop()`. | **Auth xong + `TODO(Vinh)`** |
+| `client/exam_runner.h/.c` | Chốt chữ ký `run_practice_ui()`, `run_exam_ui()` nhận trực tiếp chuỗi `<ds_cau_hoi>` từ Server (`TODO(Tuan)`). | **Stub + `TODO(Tuan)`** |
 
 ### 8.5. Nhóm 5: Thư mục dữ liệu mẫu (`data/`)
 | File | Nội dung đã khởi tạo | Trạng thái |

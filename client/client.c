@@ -76,15 +76,19 @@ static void run_raw_console(ClientContext *ctx) {
 int main(int argc, char *argv[]) {
     const char *server_ip = "127.0.0.1";
     int port = DEFAULT_PORT;
+    int raw_mode = 0;
 
-    if (argc >= 2) {
-        server_ip = argv[1];
-    }
-    if (argc >= 3) {
-        port = atoi(argv[2]);
-        if (port <= 0 || port > 65535) {
-            fprintf(stderr, "Invalid port: %s\n", argv[2]);
-            return EXIT_FAILURE;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--raw") == 0) {
+            raw_mode = 1;
+        } else if (i == 1) {
+            server_ip = argv[i];
+        } else {
+            port = atoi(argv[i]);
+            if (port <= 0 || port > 65535) {
+                fprintf(stderr, "Invalid port: %s\n", argv[i]);
+                return EXIT_FAILURE;
+            }
         }
     }
 
@@ -102,8 +106,13 @@ int main(int argc, char *argv[]) {
 
     printf("[CLIENT] Connected to %s:%d\n", server_ip, port);
 
-    /* Base stage: raw interactive console; Tuan will wire ui_auth_loop() & ui_main_loop() here */
-    run_raw_console(&ctx);
+    if (raw_mode) {
+        run_raw_console(&ctx);
+    } else {
+        while (ui_auth_loop(&ctx)) {
+            ui_main_loop(&ctx);
+        }
+    }
 
     net_disconnect(ctx.sockfd);
     printf("[CLIENT] Disconnected.\n");

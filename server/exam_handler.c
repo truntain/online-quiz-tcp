@@ -7,7 +7,8 @@
 #include <stdio.h>
 
 int exam_init(void) {
-    /* TODO(Vinh): Load questions from data/questions.txt and history from data/rooms_history.txt */
+    /* TODO(Tuan): Load questions from data/questions.txt via storage_load_questions() */
+    /* TODO(Vinh): Load history from data/rooms_history.txt via storage_load_room_history() */
     return 0;
 }
 
@@ -18,7 +19,10 @@ void handle_exam_command(ClientSession *s, ClientSession sessions[], int max_cli
     (void)cmd;
     (void)args;
 
-    /* TODO(Vinh): Dispatch practice & exam room commands here */
+    /*
+     * TODO(Vinh): CREATE_ROOM, LIST_ROOMS, JOIN_ROOM, LEAVE_ROOM, VIEW_RESULTS + quyen 403 (#5, #7, #8, #9, #12)
+     * TODO(Tuan): START_PRACTICE, SUBMIT_PRACTICE, START_EXAM (broadcast), SAVE_ANS, SUBMIT_EXAM (#6, #10, #11)
+     */
     send_line(s->sockfd, "400|NOT_IMPLEMENTED");
     logger_log(s->ip, s->port, s->username, raw_line, CODE_BAD_REQUEST, "NOT_IMPLEMENTED");
 }
@@ -28,7 +32,7 @@ void exam_tick_check(ClientSession sessions[], int max_clients, time_t now) {
     (void)max_clients;
     (void)now;
 
-    /* TODO(Vinh): Check all ONGOING rooms where now >= start_time + duration_sec */
+    /* TODO(Tuan): Check all ONGOING rooms where now >= start_time + duration_sec (#11) */
 }
 
 void exam_on_disconnect(ClientSession *s, ClientSession sessions[], int max_clients) {
@@ -36,5 +40,6 @@ void exam_on_disconnect(ClientSession *s, ClientSession sessions[], int max_clie
     (void)sessions;
     (void)max_clients;
 
-    /* TODO(Vinh): Remove disconnected user from WAITING room or preserve partial exam state */
+    /* TODO(Vinh): Remove disconnected user from WAITING room (#9) */
+    /* TODO(Tuan): Preserve partial exam state / auto-grade on timeout if ONGOING (#11) */
 }

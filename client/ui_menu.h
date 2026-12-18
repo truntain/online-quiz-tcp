@@ -13,10 +13,9 @@ typedef struct {
 } ClientContext;
 
 /*
- * TODO(Tuan): Implement CLI menus using net_client + exam_runner:
- * - ui_auth_loop: Login / Register / Exit screen
- * - ui_main_loop: Practice / Create Room / List Rooms / Join Room / View Results / Logout
- * - ui_waiting_room_loop: Real-time waiting room using select(STDIN, sockfd)
+ * - ui_auth_loop (Thanh - #3, #4): Login / Register / Exit screen
+ * - ui_main_loop (TODO(Vinh) - #7, #8, #9, #12): Main menu after login
+ * - ui_waiting_room_loop (TODO(Vinh) - #9): Real-time waiting room using select(STDIN, sockfd)
  */
 int  ui_auth_loop(ClientContext *ctx);
 void ui_main_loop(ClientContext *ctx);

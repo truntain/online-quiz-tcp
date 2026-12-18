@@ -3,10 +3,10 @@
 Đề tài 10 — Học phần Thực hành Lập trình mạng (2026.1).
 Xem chi tiết đặc tả giao thức, kiến trúc, danh sách Project Base và phân công tại [Overview.md](Overview.md).
 
-## Thành viên nhóm & Điểm bắt đầu (TODO)
-- **Trương Thế Thành** (Nhóm trưởng): Core Server, TCP Stream Framing, Auth/Session, Logger *(Base đã chạy được: `common/`, `server/server.c`, `session.c`, `auth_handler.c`, `logger.c`)*.
-- **Nguyễn Sỹ Vinh**: Mở rộng `data/questions.txt` (40–50 câu), điền các `TODO(Vinh)` trong `server/storage.c` và `server/exam_handler.c`.
-- **Nguyễn Phạm Anh Tuấn**: Điền các `TODO(Tuan)` trong `client/ui_menu.c`, `client/exam_runner.c` và thay `run_raw_console()` trong `client/client.c` bằng `ui_auth_loop()` + `ui_main_loop()`.
+## Thành viên nhóm & Điểm bắt đầu (TODO — Barem 6 / 7 / 7 = 20 điểm)
+- **Trương Thế Thành** (Nhóm trưởng — **6.0đ**: #2, #3, #4): Core Server `select()` (`server/server.c`, `session.c`, `auth_handler.c`, phần `users.txt` trong `storage.c`), kết nối Client (`client/net_client.c`, `client/client.c`) và màn hình Đăng ký/Đăng nhập (`ui_auth_loop` trong `client/ui_menu.c`).
+- **Nguyễn Sỹ Vinh** (**7.0đ**: #5, #7, #8, #9, #12): Điền `TODO(Vinh)` cho phân quyền (`403`), quản lý phòng thi (`CREATE_ROOM`, `LIST_ROOMS`, `JOIN_ROOM`, `LEAVE_ROOM`, `VIEW_RESULTS`) trong `server/exam_handler.c`, lưu lịch sử `rooms_history.txt` trong `server/storage.c`, và `ui_main_loop()` + `ui_waiting_room_loop()` (`select()` realtime) trong `client/ui_menu.c`.
+- **Nguyễn Phạm Anh Tuấn** (**7.0đ**: #1, #6, #10, #11, #13): Tiếp quản & kiểm thử `common/framing.c` (#1 - chống dính/phân mảnh gói đề thi lớn), mở rộng `data/questions.txt` (40–50 câu), điền `TODO(Tuan)` cho `storage_load_questions()`, chế độ luyện tập (`START_PRACTICE`/`SUBMIT_PRACTICE`), `START_EXAM` broadcast, `SAVE_ANS`/`SUBMIT_EXAM`/`exam_tick_check()` trong `server/exam_handler.c`, bộ làm bài đếm ngược `client/exam_runner.c`, và hoàn thiện log nghiệp vụ trong `server/logger.c`.
 
 ## Yêu cầu môi trường
 - Linux hoặc Windows Subsystem for Linux (WSL Ubuntu)

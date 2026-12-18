@@ -85,7 +85,7 @@ int storage_add_user(const char *username, const char *password) {
 int storage_load_questions(Question questions[], int max_questions) {
     (void)questions;
     (void)max_questions;
-    /* TODO(Vinh): Parse data/questions.txt into questions[] and return count */
+    /* TODO(Tuan): Parse data/questions.txt into questions[] and return count */
     return 0;
 }
 
