@@ -1,109 +1,127 @@
-# KẾ HOẠCH TRIỂN KHAI GIAO DIỆN WEB (NEXT.JS + TYPESCRIPT)
+# TÀI LIỆU KIẾN TRÚC & HƯỚNG DẪN BẢO VỆ GIAO DIỆN WEB (NEXT.JS + WS↔TCP BRIDGE)
 
-Tài liệu này mô tả kế hoạch chi tiết để xây dựng **Web Client (Frontend)** bằng **Next.js + TypeScript + Tailwind CSS** kết nối trực tiếp tới **C TCP Server (`./server_app`)** của đồ án `online-quiz-tcp`.
-
----
-
-## 1. Mục tiêu & Nguyên tắc Thiết kế
-
-1. **Giữ nguyên 100% Backend C:** Không sửa bất kỳ dòng code nào ở `server/` hay `common/`. C Server vẫn chạy giao thức TCP thuần (`COMMAND|param1|param2\n`) với `select()` như đặc tả trong `Overview.md`.
-2. **Độc lập với bản nộp C CLI:** Toàn bộ code giao diện Web nằm gọn trong thư mục riêng `web-client/`, không làm ảnh hưởng `Makefile` hay `client_app`.
-3. **Tương thích đa nền tảng (Cross-Client):** Tab trình duyệt Web và cửa sổ C CLI Client có thể **cùng tham gia một phòng thi**, nhận đề cùng lúc và xem chung bảng điểm.
-4. **Duy trì 1 kết nối TCP bền bỉ cho mỗi phiên:** Thiết kế giao diện dạng SPA trên 1 trang gốc (`page.tsx`) chuyển đổi bằng State thay vì chuyển route URL, giúp kết nối WebSocket/TCP không bị ngắt khi chuyển từ *Phòng chờ* sang *Làm bài*.
+> **Hướng dẫn đọc tài liệu cho nhóm:**
+> - **PHẦN I (Mục 1 → 6):** **Bắt buộc cả nhóm đọc hiểu kỹ** để trả lời vấn đáp với giảng viên (kiến trúc, cơ chế mạng, luồng dữ liệu End-to-End, bộ câu hỏi phản biện & cách chạy demo).
+> - **PHẦN II (Phụ lục A → C):** Chi tiết tổ chức code Frontend (TypeScript, React components, state UI) — **chỉ mang tính tham khảo**, không bắt buộc thuộc lòng khi bảo vệ môn Lập trình mạng.
 
 ---
 
-## 2. Kiến trúc Hệ thống
+# PHẦN I — TRỌNG TÂM CẦN ĐỌC HIỂU ĐỂ BẢO VỆ VẤN ĐÁP
 
-Vì trình duyệt không cho phép mở raw TCP Socket, ta đặt một **Node.js Bridge (~50–60 dòng)** ở giữa để ánh xạ 1-1 giữa WebSocket và TCP Socket:
+## 1. Mục tiêu & Kiến trúc Tổng thể (Ý tưởng Cầu nối Bridge)
+
+### 1.1. Tại sao cần `bridge.js`?
+- **C Server (`./server_app`)** của đồ án dùng **Raw TCP Socket (`SOCK_STREAM`)** với giao thức văn bản tự định nghĩa kết thúc bằng `\n` (`COMMAND|param1|param2\n`).
+- **Trình duyệt web (Chrome/Edge)** vì lý do bảo mật **không cho phép JavaScript mở kết nối TCP thuần** trực tiếp (trình duyệt chỉ nói chuyện được qua HTTP hoặc **WebSocket**).
+- **Giải pháp:** Đặt một **Node.js Bridge siêu mỏng (`web-client/bridge/bridge.js`, ~120 dòng)** ở giữa làm ống dẫn trong suốt:
+  - **Bridge làm gì?** Nhận text từ WebSocket → ghi thẳng sang TCP Socket (kèm `\n`); đọc byte-stream từ TCP Socket → cắt dòng theo `\n` → đẩy thẳng về WebSocket.
+  - **Bridge KHÔNG làm gì?** Không lưu tài khoản, không lưu phòng thi, không chấm điểm, không sinh câu hỏi. **100% logic nghiệp vụ và lưu trữ vẫn nằm nguyên trên C Server**, không sửa một dòng code nào của `server/`.
+
+### 1.2. Sơ đồ Kiến trúc (Chạy song song Web Client & C CLI Client)
 
 ```mermaid
 flowchart LR
-    subgraph Browsers["Trình duyệt (Next.js + TS)"]
-        T1["Tab 1 (Chủ phòng)"]
-        T2["Tab 2 (Thí sinh A)"]
+    subgraph Browsers["Trình duyệt (Next.js + TS — Port 3000)"]
+        T1["Tab 1 (Chủ phòng)\n1 WebSocket"]
+        T2["Tab 2 (Thí sinh A)\n1 WebSocket"]
     end
 
     CLI["C Client CLI\n(./client_app)"]
 
     subgraph Bridge["Node.js WS-TCP Bridge (Port 8080)"]
-        B["1 WS <-> 1 TCP Socket\nCắt dòng theo \\n"]
+        B["Ánh xạ 1-1: 1 WS <-> 1 net.Socket\nStream Framing cắt dòng \\n"]
     end
 
-    subgraph CServer["Backend C (WSL - Port 8888)"]
+    subgraph CServer["Backend C (WSL Ubuntu — Port 8888)"]
         S["./server_app\nselect() + 1s Timer + data/"]
     end
 
-    T1 <-->|"WebSocket (Text Line)"| B
-    T2 <-->|"WebSocket (Text Line)"| B
+    T1 <-->|"WebSocket (Text)"| B
+    T2 <-->|"WebSocket (Text)"| B
     B <-->|"Raw TCP Stream (\\n)"| S
     CLI <-->|"Raw TCP Stream (\\n)"| S
 ```
 
-**Cơ chế ánh xạ 1-1 quan trọng:**
-- Khi 1 tab trình duyệt mở kết nối WebSocket tới Bridge → Bridge mở ngay 1 `net.Socket` tới `127.0.0.1:8888`.
-- Khi người dùng đóng tab trình duyệt (`ws.on('close')`) → Bridge gọi ngay `tcpSocket.destroy()` → C Server nhận `EOF` và tự động dọn `ClientSession` + trạng thái phòng hệt như khi Client C bấm `Ctrl+C`.
-- Bridge thực hiện **Stream Framing** (gom buffer và cắt theo `\n`) cho chiều C Server → Browser để mỗi message WebSocket gửi lên Next.js luôn là **đúng 1 bản tin hoàn chỉnh**.
-
 ---
 
-## 3. Cấu trúc Thư mục Đề xuất
+## 2. Toàn bộ Luồng Hoạt động End-to-End (Browser ↔ Bridge ↔ C Server)
 
-```text
-online-quiz-tcp/
-├── common/                 # Giữ nguyên (C)
-├── server/                 # Giữ nguyên (C Backend)
-├── client/                 # Giữ nguyên (C CLI Client)
-├── data/                   # Giữ nguyên (users.txt, questions.txt, rooms_history.txt, server.log)
-├── docs/
-│   └── WEB_UI_PLAN.md      # Tài liệu kế hoạch này
-└── web-client/             # Thư mục mới cho giao diện Web
-    ├── bridge/
-    │   ├── package.json    # Chỉ cần dependency duy nhất: "ws"
-    │   └── bridge.js       # Cầu nối WebSocket <-> TCP (~60 dòng)
-    └── app/                # Next.js (App Router + TypeScript + Tailwind CSS)
-        ├── package.json
-        └── src/
-            ├── app/
-            │   ├── layout.tsx
-            │   ├── globals.css
-            │   └── page.tsx               # Điều phối 6 màn hình theo appView state
-            ├── lib/
-            │   ├── protocol.ts            # Hằng số lệnh, TypeScript types, parser (|, ;, ~, ,, :)
-            │   └── socketClient.ts        # Wrapper WebSocket: connect, sendCmd, subscribe events
-            ├── context/
-            │   └── QuizContext.tsx        # State toàn cục & bộ xử lý bản tin từ Server
-            └── components/
-                ├── Navbar.tsx             # Thanh trên cùng: trạng thái kết nối, username, Logout
-                ├── Toast.tsx              # Thông báo lỗi/thành công (400/401/403/404)
-                ├── AuthView.tsx           # Màn hình 1: Đăng nhập & Đăng ký
-                ├── DashboardView.tsx      # Màn hình 2: Menu chính, Form Tạo phòng & Luyện tập
-                ├── RoomListView.tsx       # Màn hình 3: Danh sách phòng thi & lọc trạng thái
-                ├── WaitingRoomView.tsx    # Màn hình 4: Phòng chờ realtime
-                ├── ExamRunnerView.tsx     # Màn hình 5: Làm bài thi / Luyện tập + Đếm ngược
-                └── ResultsView.tsx        # Màn hình 6: Điểm cá nhân & Bảng xếp hạng phòng
+Sơ đồ dưới đây mô tả trọn vẹn đường đi của một phiên thi từ lúc mở tab đến lúc đóng tab:
+
+```mermaid
+sequenceDiagram
+    actor U as Người dùng (Tab Web)
+    participant FE as Next.js (QuizContext)
+    participant BR as Node Bridge (Port 8080)
+    participant CS as C Server (Port 8888)
+
+    Note over FE,CS: 1. Thiết lập kết nối 1-1
+    FE->>BR: Mở WebSocket (ws://localhost:8080)
+    BR->>CS: net.createConnection(127.0.0.1:8888) -> sinh sockfd mới
+
+    Note over U,CS: 2. Đăng nhập & Tạo/Vào phòng (Request - Response)
+    U->>FE: Bấm Đăng nhập (thanh_tt / 123456)
+    FE->>BR: WS send: "LOGIN|thanh_tt|123456"
+    BR->>CS: TCP write: "LOGIN|thanh_tt|123456\n"
+    CS-->>BR: TCP send: "200|LOGIN_OK|thanh_tt\n"
+    BR-->>FE: Cắt theo \n -> WS send: "200|LOGIN_OK|thanh_tt"
+    FE->>U: Chuyển màn hình sang Dashboard
+
+    Note over U,CS: 3. Bắt đầu thi & Broadcast đề bất đồng bộ (Server Push)
+    U->>FE: Chủ phòng bấm "Bắt đầu thi"
+    FE->>BR: "START_EXAM|1"
+    BR->>CS: "START_EXAM|1\n"
+    CS-->>BR: Broadcast "200|EXAM_STARTED|1|30|5|<ds_5_cau_hoi>\n" tới MỌI sockfd trong phòng
+    BR-->>FE: Gom đủ TCP stream đến \n -> WS send toàn bộ gói đề
+    FE->>U: Tự động chuyển cả phòng sang màn hình Làm bài + đếm ngược
+
+    Note over U,CS: 4. Làm bài (SAVE_ANS) & Hết giờ tự chốt (EXAM_ENDED)
+    U->>FE: Bấm chọn đáp án A câu 13
+    FE->>BR: "SAVE_ANS|1|13:A"
+    BR->>CS: "SAVE_ANS|1|13:A\n"
+    CS-->>BR: "200|SAVE_ANS_OK|1|13|A\n" (ACK im lặng)
+
+    Note over CS: Hết 30s -> vòng lặp select() 1Hz phát hiện timeout
+    CS-->>BR: Push "200|EXAM_ENDED|1|4|5\n" (và lưu data/rooms_history.txt)
+    BR-->>FE: WS send: "200|EXAM_ENDED|1|4|5"
+    FE->>U: Khóa bài thi -> Hiện điểm chốt & nút Xem bảng xếp hạng
+
+    Note over U,CS: 5. Đóng tab đột ngột (Tương đương Ctrl+C)
+    U-xFE: Tắt tab Chrome
+    FE-xBR: Sự kiện ws.on('close')
+    BR-xCS: tcpSocket.destroy() -> gửi FIN/EOF
+    CS->>CS: recv() == 0 -> Dọn ClientSession & trạng thái phòng
 ```
 
 ---
 
-## 4. Đặc tả Kỹ thuật Từng Lớp
+## 3. Bốn Cơ chế Lập trình mạng Cốt lõi Cần Nắm Vững
 
-### 4.1. Tầng Bridge (`web-client/bridge/bridge.js`)
-- **Cấu hình mặc định (qua env):**
-  - `WS_PORT = 8080`
-  - `TCP_HOST = 127.0.0.1` (WSL2 tự forward cổng `8888` sang localhost Windows)
-  - `TCP_PORT = 8888`
-- **Nhiệm vụ bắt buộc:**
-  1. Tạo `WebSocketServer({ port: WS_PORT })`.
-  2. Với mỗi `ws` mới kết nối, tạo `net.createConnection({ host: TCP_HOST, port: TCP_PORT })`.
-  3. **Browser → C Server:** Nhận text từ `ws.on('message')`, nếu cuối chuỗi chưa có `\n` thì nối thêm `\n`, ghi vào `tcpSocket.write(...)`.
-  4. **C Server → Browser:** Dùng biến `let buffer = ""` nối `chunk.toString('utf8')`, vòng lặp tìm `indexOf('\n')`, tách từng dòng (bỏ `\r` nếu có) rồi gọi `ws.send(line)`.
-  5. **Xử lý lỗi & đóng kết nối 2 chiều:** Bắt `error` trên cả `ws` và `tcpSocket` để Bridge không bao giờ bị crash khi C Server restart hoặc tab bị đóng đột ngột.
+Đây là 4 điểm kỹ thuật gắn trực tiếp với môn học mà giảng viên thường hỏi sâu nhất:
 
-### 4.2. Tầng Giao thức (`src/lib/protocol.ts`)
-Ánh xạ chính xác giao thức trong `Overview.md`:
+1. **Ánh xạ 1-1 (`1 Tab WebSocket ↔ 1 TCP Socket`):**
+   - C Server quản lý phiên đăng nhập (`ClientSession`) gắn chặt với từng file descriptor (`sockfd`).
+   - Do đó Bridge **bắt buộc** mở 1 `net.Socket` riêng cho mỗi tab trình duyệt (không dùng chung 1 TCP Socket). Nhờ vậy mở 3 tab Chrome = C Server nhìn thấy đúng 3 Client TCP độc lập, vẫn chặn đăng nhập trùng `401|ALREADY_LOGGED_IN` chuẩn 100%.
 
-| Nhóm | Hành động UI | Lệnh gửi lên C Server | Phản hồi / Sự kiện từ C Server |
+2. **Chống dính gói & phân mảnh TCP (Stream Framing `\n`) tại Bridge:**
+   - Khi C Server broadcast gói `200|EXAM_STARTED|...` dài 4–16KB (50 câu hỏi), TCP có thể chia nhỏ thành nhiều `chunk` (fragmentation) hoặc gộp 2 dòng `200|SAVE_ANS_OK\n200|EXAM_ENDED\n` vào 1 lần đọc (sticky packets).
+   - `bridge.js` duy trì biến `tcpBuffer` riêng cho từng kết nối: nối từng `chunk` vào buffer, dùng vòng lặp `while ((nlIndex = tcpBuffer.indexOf('\n')) !== -1)` tách đúng từng dòng hoàn chỉnh (loại `\r` nếu có) rồi mới gửi sang WebSocket — **cơ chế giống hệt `LineBuffer` trong `common/framing.c`**.
+
+3. **Duy trì 1 kết nối TCP bền bỉ bằng SPA (Single Page Application):**
+   - Toàn bộ 6 màn hình đều nằm trên 1 trang gốc `src/app/page.tsx` và chuyển đổi bằng React state (`view`).
+   - **Lý do:** Nếu tách thành nhiều trang `/login`, `/room`, `/exam` gây reload trình duyệt, kết nối WebSocket sẽ bị ngắt → Bridge hủy `tcpSocket` → C Server nhận `EOF` và đăng xuất mất phiên làm việc.
+
+4. **Đồng bộ thời gian & Tránh Race Condition khi hết giờ phòng thi:**
+   - Ở **Chế độ Phòng thi (`EXAM`)**: Mỗi khi người dùng bấm chọn A/B/C/D, FE gửi ngay `SAVE_ANS|<room_id>|<q_id>:<ans>` lên C Server. Khi đồng hồ đếm về `0`, FE **chỉ khóa nút và chờ bản tin `200|EXAM_ENDED|...` từ C Server** (không tự gửi đè `SUBMIT_EXAM` lúc hết giờ) để tránh tranh chấp với vòng lặp `exam_tick_check()` 1Hz của Server gây lệch pha bản tin `403|ROOM_NOT_ONGOING`.
+   - Ở **Chế độ Luyện tập (`PRACTICE`)**: C Server không chạy timer phòng, nên khi đồng hồ về `0`, FE tự động gửi `SUBMIT_PRACTICE` để chốt điểm.
+
+---
+
+## 4. Bảng Ánh xạ 13 Lệnh Giao thức (UI ↔ C Server)
+
+Khớp 100% với đặc tả trong `Overview.md`:
+
+| Nhóm | Hành động trên Web | Bản tin gửi lên C Server (`TX`) | Phản hồi / Push từ C Server (`RX`) |
 | :--- | :--- | :--- | :--- |
 | **Auth** | Đăng ký | `REGISTER\|<user>\|<pass>` | `200\|REGISTER_OK` hoặc `400\|...` |
 | **Auth** | Đăng nhập | `LOGIN\|<user>\|<pass>` | `200\|LOGIN_OK\|<user>` hoặc `401\|...` |
@@ -111,179 +129,119 @@ online-quiz-tcp/
 | **Practice** | Bắt đầu luyện tập | `START_PRACTICE\|<num_q>\|<sec>` | `200\|PRACTICE_STARTED\|<pid>\|<sec>\|<num_q>\|<ds_cau_hoi>` |
 | **Practice** | Nộp bài luyện tập | `SUBMIT_PRACTICE\|<pid>\|<q1:A,...>` | `200\|PRACTICE_RESULT\|<correct>\|<total>` |
 | **Room** | Tạo phòng | `CREATE_ROOM\|<name>\|<num_q>\|<sec>` | `200\|ROOM_CREATED\|<room_id>` |
-| **Room** | Danh sách phòng | `LIST_ROOMS` | `200\|ROOM_LIST\|<count>\|<r1>;<r2>;...` |
-| **Room** | Vào phòng | `JOIN_ROOM\|<room_id>` | `200\|JOINED_ROOM\|<id>\|<name>\|<host>\|<num_q>\|<sec>` |
-| **Room** | Rời phòng chờ | `LEAVE_ROOM\|<room_id>` | `200\|LEFT_ROOM\|<room_id>` |
-| **Exam** | Chủ phòng bắt đầu | `START_EXAM\|<room_id>` | *(Push)* `200\|EXAM_STARTED\|<id>\|<sec>\|<num_q>\|<ds_cau_hoi>` |
-| **Exam** | Chọn đáp án (tự lưu) | `SAVE_ANS\|<room_id>\|<q_id>:<ans>` | *(Tùy chọn ACK hoặc lưu im lặng)* |
-| **Exam** | Nộp bài sớm | `SUBMIT_EXAM\|<room_id>\|<q1:A,...>` | `200\|SUBMIT_ACK\|<id>\|<correct>\|<total>` |
-| **Exam** | Hết giờ (Server chốt) | *(Server tự đẩy)* | *(Push)* `200\|EXAM_ENDED\|<id>\|<correct>\|<total>` |
-| **Result** | Xem bảng điểm | `VIEW_RESULTS\|<room_id>` | `200\|ROOM_RESULTS\|<id>\|<name>\|<num_q>\|<u1~s1~st1>;...` |
-
-**Các kiểu dữ liệu TypeScript chính:**
-```ts
-export type RoomStatus = 'WAITING' | 'ONGOING' | 'FINISHED';
-export type SubmitStatus = 'EARLY' | 'TIMEOUT';
-
-export interface Question {
-  id: number;
-  text: string;
-  options: { A: string; B: string; C: string; D: string };
-}
-
-export interface RoomSummary {
-  roomId: number;
-  name: string;
-  host: string;
-  numQuestions: number;
-  durationSec: number;
-  playerCount: number;
-  status: RoomStatus;
-}
-
-export interface ResultEntry {
-  username: string;
-  score: number;
-  submitStatus: SubmitStatus;
-}
-```
-
-**Lưu ý khi validate input phía FE:**
-- Chặn không cho nhập ký tự phân tách `|`, `;`, `~` ở tên tài khoản, mật khẩu và tên phòng thi trước khi gửi lệnh.
-- Chặn khoảng trắng trong `username` (khớp quy tắc `3..30` ký tự `A-Z, a-z, 0-9, _`).
+| **Room** | Xem DS phòng | `LIST_ROOMS` | `200\|ROOM_LIST\|<count>\|<r1>;<r2>;...` |
+| **Room** | Vào phòng chờ | `JOIN_ROOM\|<room_id>` | `200\|JOINED_ROOM\|<id>\|<name>\|<host>\|<num_q>\|<sec>` |
+| **Room** | Rời phòng chờ | `LEAVE_ROOM\|<room_id>` | `200\|LEFT_ROOM\|<id>` *(Push: `HOST_LEFT` / `HOST_CHANGED`)* |
+| **Exam** | Chủ phòng bắt đầu | `START_EXAM\|<room_id>` | *(Push cả phòng)* `200\|EXAM_STARTED\|<id>\|<sec>\|<num_q>\|<ds_cau_hoi>` |
+| **Exam** | Chọn đáp án A/B/C/D | `SAVE_ANS\|<room_id>\|<q_id>:<ans>` | `200\|SAVE_ANS_OK\|<id>\|<q_id>\|<ans>` |
+| **Exam** | Bấm Nộp bài sớm | `SUBMIT_EXAM\|<room_id>\|<q1:A,...>` | `200\|SUBMIT_ACK\|<id>\|<correct>\|<total>` |
+| **Exam** | Hết giờ thi | *(C Server tự chốt 1Hz)* | *(Push từng người)* `200\|EXAM_ENDED\|<id>\|<correct>\|<total>` |
+| **Result** | Xem bảng xếp hạng | `VIEW_RESULTS\|<room_id>` | `200\|ROOM_RESULTS\|<id>\|<name>\|<num_q>\|<u1~s1~st1>;...` |
 
 ---
 
-## 5. Thiết kế 6 Màn hình & Luồng Chuyển Trạng thái
+## 5. Bộ Câu hỏi Vấn đáp Thường gặp & Gợi ý Trả lời Chuẩn
 
-### 5.1. Sơ đồ trạng thái (`appView`)
-```mermaid
-stateDiagram-v2
-    [*] --> AUTH
-    AUTH --> DASHBOARD: LOGIN_OK
-    DASHBOARD --> AUTH: LOGOUT_OK
-
-    DASHBOARD --> PRACTICE_RUNNING: PRACTICE_STARTED
-    PRACTICE_RUNNING --> RESULTS: PRACTICE_RESULT
-
-    DASHBOARD --> ROOM_LIST: LIST_ROOMS
-    ROOM_LIST --> DASHBOARD: Quay lại
-    ROOM_LIST --> RESULTS: VIEW_RESULTS (FINISHED)
-
-    DASHBOARD --> WAITING_ROOM: ROOM_CREATED (Host)
-    ROOM_LIST --> WAITING_ROOM: JOINED_ROOM (Player)
-    WAITING_ROOM --> DASHBOARD: LEFT_ROOM / HOST_LEFT
-
-    WAITING_ROOM --> EXAM_RUNNING: EXAM_STARTED (Push)
-    EXAM_RUNNING --> RESULTS: SUBMIT_ACK / EXAM_ENDED (Push)
-    RESULTS --> DASHBOARD: Về trang chính
-```
-
-### 5.2. Chi tiết từng màn hình
-
-1. **Màn hình 1 — Đăng nhập / Đăng ký (`AuthView.tsx`)**
-   - 2 tab chuyển đổi nhanh: **Đăng nhập** và **Đăng ký**.
-   - Hiển thị chấm tròn trạng thái kết nối tới Bridge (`Đã kết nối` xanh / `Mất kết nối` đỏ + nút Thử lại).
-   - Hiển thị thông báo lỗi rõ ràng từ mã phản hồi (`USERNAME_EXISTS`, `INVALID_CREDENTIALS`, `ALREADY_LOGGED_IN`).
-
-2. **Màn hình 2 — Trang chính (`DashboardView.tsx`)**
-   - Chia làm 3 thẻ chức năng chính:
-     - **Chế độ Luyện tập:** Ô nhập *Số câu hỏi* (mặc định 5), *Thời gian (giây)* (mặc định 30) → nút **Bắt đầu luyện tập**.
-     - **Tạo phòng thi mới:** Ô nhập *Tên phòng*, *Số câu hỏi*, *Thời gian (giây)* → nút **Tạo phòng**.
-     - **Tham gia / Xem phòng thi:** Nút **Mở danh sách phòng** (tự gửi `LIST_ROOMS`).
-
-3. **Màn hình 3 — Danh sách phòng thi (`RoomListView.tsx`)**
-   - Nút **Làm mới** (gửi lại `LIST_ROOMS`) + bộ lọc nhanh theo trạng thái (`Tất cả`, `WAITING`, `ONGOING`, `FINISHED`).
-   - Bảng hiển thị các cột: `ID`, `Tên phòng`, `Chủ phòng`, `Số câu`, `Thời gian`, `Số người`, `Trạng thái` (Badge màu: Xanh lá / Vàng / Xám), `Hành động`.
-   - Cột hành động thông minh:
-     - Phòng `WAITING`: hiện nút **Tham gia** (`JOIN_ROOM`).
-     - Phòng `ONGOING`: hiện nhãn *"Đang thi"* (disabled).
-     - Phòng `FINISHED`: hiện nút **Xem điểm** (`VIEW_RESULTS`).
-
-4. **Màn hình 4 — Phòng chờ Realtime (`WaitingRoomView.tsx`)**
-   - Hiển thị thông tin phòng: Mã phòng `#ID`, Tên phòng, Chủ phòng, Số câu hỏi, Thời gian làm bài.
-   - Hiệu ứng chờ nhẹ (*"Đang chờ chủ phòng bắt đầu bài thi..."*).
-   - Nếu `currentUser === room.host`: hiển thị nút nổi bật **Bắt đầu thi ngay** (`START_EXAM`).
-   - Nút **Rời phòng** (`LEAVE_ROOM`).
-   - Ngay khi `QuizContext` nhận push event `200|EXAM_STARTED|...`, màn hình tự động chuyển sang `ExamRunnerView`.
-
-5. **Màn hình 5 — Làm bài thi & Luyện tập (`ExamRunnerView.tsx`)**
-   - **Header cố định:** Tên phòng (hoặc *"Luyện tập"*), thanh tiến độ số câu đã chọn (`3/5`), **Đồng hồ đếm ngược `MM:SS`** (tự chuyển sang màu đỏ + nhấp nháy nhẹ khi còn `<= 10 giây`).
-   - **Khu vực chính (2 cột):**
-     - *Cột trái (75%):* Nội dung câu hỏi hiện tại + 4 thẻ đáp án **A, B, C, D** bấm chọn được. Mỗi lần bấm đáp án ở chế độ phòng thi, gửi luôn `SAVE_ANS|<room_id>|<q_id>:<ans>` để đảm bảo hết giờ vẫn có điểm dù chưa bấm nộp.
-     - *Cột phải (25%):* **Bảng điều hướng câu hỏi** (các ô vuông `1, 2, 3...`, câu đã chọn tô màu xanh, câu đang xem có viền đậm) + nút **Nộp bài sớm**.
-   - **Xử lý nộp sớm & hết giờ:**
-     - Khi người dùng bấm **Nộp bài sớm**: gửi `SUBMIT_EXAM` (hoặc `SUBMIT_PRACTICE`). Nếu nhận `SUBMIT_ACK` trong chế độ thi, hiển thị ngay điểm cá nhân và thông báo *"Đã nộp sớm — chờ hết giờ để xem bảng xếp hạng chung"* (hoặc cho phép quay về menu).
-     - Khi đồng hồ về `0` ở chế độ **Luyện tập**: FE tự gửi `SUBMIT_PRACTICE` với các đáp án đã chọn.
-     - Khi nhận push event `200|EXAM_ENDED|...` từ Server ở chế độ **Phòng thi**: khóa toàn bộ nút chọn, hiển thị điểm chốt chính thức và nút **Xem bảng xếp hạng phòng** (`VIEW_RESULTS`).
-
-6. **Màn hình 6 — Kết quả & Bảng xếp hạng (`ResultsView.tsx`)**
-   - **Chế độ kết quả cá nhân** (sau luyện tập hoặc vừa kết thúc thi): Thẻ tổng kết lớn hiển thị `correct / total`, tỷ lệ phần trăm, nút **Xem bảng xếp hạng phòng** (nếu là phòng thi) và **Về trang chính**.
-   - **Chế độ bảng xếp hạng phòng (`VIEW_RESULTS`):** Bảng sắp xếp theo điểm giảm dần gồm: `Hạng`, `Thí sinh` (highlight dòng của bản thân), `Số câu đúng`, `Trạng thái nộp` (`EARLY` - Nộp sớm / `TIMEOUT` - Hết giờ).
+| STT | Câu hỏi giảng viên có thể hỏi | Cách trả lời ngắn gọn, trúng ý Lập trình mạng |
+| :---: | :--- | :--- |
+| **1** | *Em làm Web bằng Next.js thì có phải đổi Backend sang HTTP/REST không?* | **Không ạ.** Backend vẫn là 100% C Server dùng Raw TCP Socket và `select()` (không sửa dòng nào). Vì trình duyệt không mở được TCP thuần nên nhóm đặt 1 cầu nối `bridge.js` chuyển tiếp 1-1 giữa WebSocket và TCP Socket. |
+| **2** | *Mở 3 tab Chrome thì C Server thấy 1 kết nối hay 3 kết nối?* | **3 kết nối TCP độc lập (`3 sockfd`)** trong tập `readfds` của `select()`. Bridge tạo 1 `net.Socket` mới cho mỗi tab WebSocket nên C Server quản lý phiên, chặn login trùng và broadcast giống hệt 3 Client C CLI. |
+| **3** | *Nếu người dùng tắt ngang tab trình duyệt khi đang login thì sao?* | Bridge bắt sự kiện `ws.on('close')` và gọi ngay `tcpSocket.destroy()`. C Server nhận `recv() == 0` (EOF), tự giải phóng `ClientSession` và dọn trạng thái phòng y hệt khi Client CLI bấm `Ctrl+C`. |
+| **4** | *Đề thi 50 câu dài vài KB bị phân mảnh TCP thì Web có bị lỗi hiển thị không?* | **Không ạ.** Ở `bridge.js` có bộ đệm `tcpBuffer` gom dữ liệu và chỉ tách đẩy lên Web khi gặp đủ ký tự `\n` (tương tự `common/framing.c`), đảm bảo Web luôn nhận trọn vẹn 1 bản tin. |
+| **5** | *Khi hết giờ phòng thi, trình duyệt hay C Server quyết định kết thúc?* | **C Server quyết định (authoritative).** Vòng lặp `select()` với `timeout = 1s` gọi `exam_tick_check()` kiểm tra `now >= start_time + duration_sec`, tự chấm các đáp án đã `SAVE_ANS`, lưu `rooms_history.txt` và đẩy `200\|EXAM_ENDED` về. Trình duyệt chỉ hiển thị đồng hồ hỗ trợ và chờ bản tin chốt từ Server. |
+| **6** | *Web Client và C CLI Client có thi chung 1 phòng được không?* | **Được 100%** vì cả hai nói chung một giao thức TCP `COMMAND\|...\n` với cùng C Server. Nhóm có thể demo mở 2 tab Chrome + 1 cửa sổ `./client_app` vào chung 1 phòng thi ngay tại chỗ. |
+| **7** | *Làm sao chứng minh Web đang gọi đúng giao thức TCP tự định nghĩa?* | Bấm nút **`TCP Log`** trên góc phải giao diện (có thể kéo lên/xuống) để xem trực tiếp từng dòng `TX`/`RX` (như `START_EXAM\|1`, `SAVE_ANS\|1\|13:A`, `200\|EXAM_ENDED\|...`) khớp từng giây với `tail -F data/server.log` của C Server. |
 
 ---
 
-## 6. Lộ trình Triển khai Chi tiết (5 Giai đoạn)
-
-### Giai đoạn 0: Điều kiện tiên quyết (Chưa làm Web trước bước này)
-- [ ] Hoàn thiện 100% **C Server** (`server_app`) và **C Client CLI** (`client_app`).
-- [ ] Vượt qua toàn bộ 9 kịch bản kiểm thử (TC01–TC09) trong `Overview.md`.
-- [ ] Chốt cứng format các bản tin (đặc biệt `EXAM_STARTED`, `SUBMIT_ACK`, `EXAM_ENDED`, `ROOM_RESULTS`).
-
-### Giai đoạn 1: Dựng & Kiểm thử Node.js Bridge (~1 giờ)
-- [ ] Tạo thư mục `web-client/bridge/`, chạy `npm init -y` và `npm install ws`.
-- [ ] Viết `bridge.js` xử lý nối WS ↔ TCP, cắt dòng theo `\n`, log gọn các kết nối ra console để dễ debug.
-- [ ] Test nhanh: chạy `./server_app 8888` trên WSL + `node bridge.js` trên Windows, dùng công cụ test WS (hoặc Console trình duyệt `new WebSocket('ws://localhost:8080')`) gửi `REGISTER` và `LOGIN` để xác nhận thông suốt 2 chiều.
-
-### Giai đoạn 2: Khởi tạo Next.js & Lớp Mạng / State (~2 giờ)
-- [ ] Tạo project trong `web-client/app/` bằng `npx create-next-app@latest . --typescript --tailwind --eslint --app --src-dir`.
-- [ ] Viết `src/lib/protocol.ts`: đầy đủ hàm build lệnh và parse phản hồi (kèm unit test nhanh bằng dữ liệu mẫu trong `Overview.md`).
-- [ ] Viết `src/lib/socketClient.ts`: quản lý kết nối WebSocket tới `ws://localhost:8080`, hỗ trợ tự động báo trạng thái `connected / disconnected`.
-- [ ] Viết `src/context/QuizContext.tsx`: nhận mọi dòng từ `socketClient`, phân loại mã `200` (cập nhật state & chuyển view) vs `400/401/403/404` (bật Toast lỗi).
-
-### Giai đoạn 3: Dựng 6 Màn hình UI (~4–5 giờ)
-- [ ] **Bước 3.1:** `Navbar.tsx`, `Toast.tsx`, `AuthView.tsx` → test đăng ký, đăng nhập, chặn đăng nhập trùng trên 2 tab Chrome.
-- [ ] **Bước 3.2:** `DashboardView.tsx`, `RoomListView.tsx` → test tạo phòng, xem danh sách phòng, phân quyền nút theo trạng thái.
-- [ ] **Bước 3.3:** `WaitingRoomView.tsx` → test 2 tab vào phòng chờ, tab Chủ phòng có nút *Bắt đầu thi*, tab Thí sinh không có nút này, test rời phòng.
-- [ ] **Bước 3.4:** `ExamRunnerView.tsx` → test cả 2 chế độ:
-  - Luyện tập (chọn đáp án, nộp sớm, tự nộp khi hết giờ).
-  - Phòng thi (tự động nhảy màn hình khi Host bấm Start, gửi `SAVE_ANS` khi chọn, nộp sớm `EARLY`, ngồi chờ hết giờ nhận `EXAM_ENDED` `TIMEOUT`).
-- [ ] **Bước 3.5:** `ResultsView.tsx` → test xem bảng xếp hạng phòng `FINISHED`, tắt bật lại C Server rồi bấm xem lại bảng điểm cũ.
-
-### Giai đoạn 4: Đánh bóng UX & Xử lý Ngoại lệ (~1–2 giờ)
-- [ ] Chặn bấm đúp (disable button khi đang chờ phản hồi cho các lệnh `LOGIN`, `CREATE_ROOM`, `START_EXAM`, `SUBMIT_EXAM`).
-- [ ] Xử lý trường hợp mất kết nối giữa chừng (C Server tắt đột ngột → hiện banner mất kết nối và đưa về màn hình đăng nhập khi mở lại).
-- [ ] Kiểm tra hiển thị tiếng Việt UTF-8 và bố cục gọn đẹp khi chia đôi/chia ba màn hình Chrome để demo.
-
-### Giai đoạn 5: Kiểm thử Tích hợp Đa nền tảng & Chuẩn bị Demo (~1 giờ)
-- [ ] Chạy thử kịch bản **Demo chuẩn**:
-  - 1 C Server (`./server_app 8888`) + `tail -f data/server.log`
-  - 1 Node Bridge (`node web-client/bridge/bridge.js`)
-  - 2 Tab Chrome (Next.js Web UI) + 1 Terminal C CLI (`./client_app 127.0.0.1 8888`)
-- [ ] Xác nhận cả 2 Tab Web và 1 Terminal C CLI cùng vào 1 phòng thi, nhận đề cùng 1 thời điểm, người nộp sớm trên Web, người chờ hết giờ trên CLI, cuối cùng cả 3 cùng xem bảng điểm khớp nhau 100%.
-
----
-
-## 7. Hướng dẫn Chạy Nhanh Khi Demo
-
-Mở **3 cửa sổ Terminal**:
+## 6. Hướng dẫn Chạy Nhanh Khi Demo (3 Terminal)
 
 ```bash
-# Terminal 1 (WSL Ubuntu) — Chạy Backend C
-cd /mnt/d/20261/"Thực hành lập trình mạng"/online-quiz-tcp
+# Terminal 1 (WSL Ubuntu) — Chạy Backend C thuần
+cd "/mnt/d/20261/Thực hành lập trình mạng/online-quiz-tcp"
 ./server_app 8888
 ```
 
 ```powershell
-# Terminal 2 (Windows PowerShell) — Chạy Cầu nối WS <-> TCP
+# Terminal 2 (Windows PowerShell) — Chạy Cầu nối WS <-> TCP (Port 8080 -> 8888)
 cd "d:\20261\Thực hành lập trình mạng\online-quiz-tcp\web-client\bridge"
 node bridge.js
 ```
 
 ```powershell
-# Terminal 3 (Windows PowerShell) — Chạy Frontend Next.js
+# Terminal 3 (Windows PowerShell) — Chạy Giao diện Next.js (Port 3000)
 cd "d:\20261\Thực hành lập trình mạng\online-quiz-tcp\web-client\app"
 npm run dev
 ```
 
-Sau đó mở trình duyệt truy cập **`http://localhost:3000`** trên 2–3 tab (hoặc cửa sổ xếp cạnh nhau) để demo trực tiếp.
+Truy cập **`http://localhost:3000`** trên 2–3 cửa sổ trình duyệt xếp cạnh nhau (có thể chạy thêm `./client_app 127.0.0.1 8888` trên WSL để demo đa nền tảng).
+
+---
+---
+
+# PHẦN II — PHỤ LỤC THAM KHẢO KỸ THUẬT FRONTEND *(Không bắt buộc đọc kỹ code khi vấn đáp)*
+
+## Phụ lục A: Cấu trúc Thư mục `web-client/`
+
+```text
+online-quiz-tcp/
+├── common/ ... server/ ... client/ ... data/   # Giữ nguyên 100% (C thuần POSIX)
+├── docs/
+│   └── WEB_UI_PLAN.md                          # Tài liệu này
+└── web-client/                                 # Tách riêng hoàn toàn (nhánh feat/web-ui)
+    ├── bridge/
+    │   ├── package.json                        # Dependency duy nhất: "ws"
+    │   └── bridge.js                           # Cầu nối 1-1 WebSocket <-> TCP + Framing \n
+    └── app/                                    # Next.js 15 + TypeScript + Tailwind CSS v4
+        ├── package.json
+        └── src/
+            ├── app/
+            │   ├── layout.tsx / globals.css
+            │   └── page.tsx                    # Điều phối 6 màn hình SPA + độ cao TCP Log
+            ├── lib/
+            │   ├── protocol.ts                 # Hằng số lệnh, types, parser (|, ;, ~, ,, :), dịch lỗi
+            │   └── socketClient.ts             # Wrapper WebSocket (connect, sendCommand, subscribe)
+            ├── context/
+            │   └── QuizContext.tsx             # State toàn cục & bộ xử lý mọi bản tin từ C Server
+            └── components/
+                ├── Navbar.tsx                  # Thanh tiêu đề, trạng thái TCP, nút bật/tắt TCP Log, Logout
+                ├── Toast.tsx                   # Thông báo lỗi/thành công (400/401/403/404)
+                ├── TcpLogDrawer.tsx            # Khung log TX/RX kéo giãn lên xuống được
+                ├── AuthView.tsx                # Màn hình 1: Đăng nhập & Đăng ký
+                ├── DashboardView.tsx           # Màn hình 2: Luyện tập, Tạo phòng & Danh sách phòng
+                ├── RoomListView.tsx            # Màn hình 3: Bảng phòng thi + lọc trạng thái
+                ├── WaitingRoomView.tsx         # Màn hình 4: Phòng chờ realtime
+                ├── ExamRunnerView.tsx          # Màn hình 5: Làm bài 2 cột kiểu Azota + đếm ngược
+                └── ResultsView.tsx             # Màn hình 6: Điểm cá nhân & Bảng xếp hạng phòng
+```
+
+## Phụ lục B: Sơ đồ Chuyển Trạng thái Giao diện (`AppView`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> AUTH
+    AUTH --> DASHBOARD: 200|LOGIN_OK
+    DASHBOARD --> AUTH: 200|LOGOUT_OK
+
+    DASHBOARD --> QUIZ_RUNNER: 200|PRACTICE_STARTED
+    QUIZ_RUNNER --> RESULTS: 200|PRACTICE_RESULT
+
+    DASHBOARD --> ROOM_LIST: 200|ROOM_LIST
+    ROOM_LIST --> DASHBOARD: Về trang chính
+    ROOM_LIST --> RESULTS: 200|ROOM_RESULTS
+
+    DASHBOARD --> WAITING_ROOM: 200|ROOM_CREATED (Host)
+    ROOM_LIST --> WAITING_ROOM: 200|JOINED_ROOM (Player)
+    WAITING_ROOM --> DASHBOARD: LEFT_ROOM / HOST_LEFT
+
+    WAITING_ROOM --> QUIZ_RUNNER: 200|EXAM_STARTED (Push)
+    QUIZ_RUNNER --> RESULTS: 200|SUBMIT_ACK / 200|EXAM_ENDED (Push)
+    RESULTS --> DASHBOARD: Về trang chính
+```
+
+## Phụ lục C: Trạng thái Triển khai
+- [x] **Giai đoạn 0:** C Server + C Client CLI hoàn thiện và hợp nhất trên `main`.
+- [x] **Giai đoạn 1:** Hoàn thiện `web-client/bridge/bridge.js` (`ws` + `net`, cắt dòng `\n`, dọn kết nối 2 chiều).
+- [x] **Giai đoạn 2:** Hoàn thiện `protocol.ts`, `socketClient.ts`, `QuizContext.tsx`.
+- [x] **Giai đoạn 3 & 4:** Hoàn thiện 6 màn hình phong cách Azota Light Mode + `TcpLogDrawer` kéo giãn chiều cao lên xuống.
+- [x] **Kiểm tra biên dịch:** `next build` & `tsc --noEmit` đạt **0 lỗi**, đã đẩy lên nhánh **`feat/web-ui`**.

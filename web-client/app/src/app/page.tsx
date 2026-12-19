@@ -15,9 +15,13 @@ import { ResultsView } from "@/components/ResultsView";
 function AppShell() {
   const { view } = useQuiz();
   const [logOpen, setLogOpen] = useState(false);
+  const [logHeight, setLogHeight] = useState(220);
 
   return (
-    <div className={`min-h-screen bg-slate-50 ${logOpen ? "pb-56" : "pb-8"}`}>
+    <div
+      className="min-h-screen bg-slate-50"
+      style={{ paddingBottom: logOpen ? `${logHeight + 24}px` : "32px" }}
+    >
       <Navbar logOpen={logOpen} onToggleLog={() => setLogOpen((o) => !o)} />
       <ToastContainer />
 
@@ -30,7 +34,12 @@ function AppShell() {
         {view === "RESULTS" && <ResultsView />}
       </main>
 
-      <TcpLogDrawer open={logOpen} onClose={() => setLogOpen(false)} />
+      <TcpLogDrawer
+        open={logOpen}
+        height={logHeight}
+        onHeightChange={setLogHeight}
+        onClose={() => setLogOpen(false)}
+      />
     </div>
   );
 }

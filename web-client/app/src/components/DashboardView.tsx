@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import {
   BookOpen,
+  DoorOpen,
   LayoutList,
   Play,
   PlusCircle,
@@ -13,7 +14,8 @@ import { useQuiz } from "@/context/QuizContext";
 import { validateRoomName } from "@/lib/protocol";
 
 export function DashboardView() {
-  const { username, busy, startPractice, createRoom, fetchRooms } = useQuiz();
+  const { username, busy, startPractice, createRoom, joinRoom, fetchRooms } =
+    useQuiz();
 
   // Practice form state
   const [practiceQ, setPracticeQ] = useState(5);
@@ -24,6 +26,10 @@ export function DashboardView() {
   const [roomQ, setRoomQ] = useState(5);
   const [roomSec, setRoomSec] = useState(30);
   const [roomError, setRoomError] = useState<string | null>(null);
+
+  // Join waiting room by ID form state
+  const [joinRoomId, setJoinRoomId] = useState("");
+  const [joinError, setJoinError] = useState<string | null>(null);
 
   const handlePractice = (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,6 +51,17 @@ export function DashboardView() {
     createRoom(roomName.trim(), q, sec);
   };
 
+  const handleJoinRoom = (e: React.FormEvent) => {
+    e.preventDefault();
+    setJoinError(null);
+    const id = parseInt(joinRoomId.trim(), 10);
+    if (Number.isNaN(id) || id <= 0) {
+      setJoinError("Vui lòng nhập mã phòng hợp lệ (số nguyên dương).");
+      return;
+    }
+    joinRoom(id);
+  };
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
       {/* Welcome Banner */}
@@ -58,8 +75,8 @@ export function DashboardView() {
             Xin chào, {username}!
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Chọn luyện tập cá nhân, tạo phòng thi mới hoặc tham gia phòng thi
-            đang chờ cùng mọi người.
+            Chọn luyện tập cá nhân, tạo phòng thi mới hoặc nhập mã phòng để vào
+            phòng chờ thi cùng mọi người.
           </p>
         </div>
 
@@ -67,19 +84,19 @@ export function DashboardView() {
           type="button"
           disabled={busy}
           onClick={() => fetchRooms(true)}
-          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-50"
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50"
         >
           <LayoutList className="h-4 w-4" />
-          Danh sách phòng thi & Bảng điểm
+          Danh sách phòng & Bảng điểm
         </button>
       </div>
 
-      {/* Two main cards */}
-      <div className="grid gap-6 md:grid-cols-2">
+      {/* Three separate feature cards */}
+      <div className="grid gap-6 md:grid-cols-3">
         {/* Card 1: Practice Mode */}
         <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
           <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
               <BookOpen className="h-5 w-5" />
             </div>
             <div>
@@ -87,16 +104,19 @@ export function DashboardView() {
                 Chế độ Luyện tập
               </h2>
               <p className="text-xs text-slate-500">
-                Tự chọn số câu & thời gian — chấm điểm ngay khi nộp
+                Tự chọn số câu & thời gian — chấm ngay
               </p>
             </div>
           </div>
 
-          <form onSubmit={handlePractice} className="mt-2 flex flex-1 flex-col gap-4">
+          <form
+            onSubmit={handlePractice}
+            className="mt-2 flex flex-1 flex-col gap-4"
+          >
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Số lượng câu (1–50)
+                  Số câu (1–50)
                 </label>
                 <input
                   type="number"
@@ -138,7 +158,7 @@ export function DashboardView() {
         {/* Card 2: Create Exam Room */}
         <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
           <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
               <PlusCircle className="h-5 w-5" />
             </div>
             <div>
@@ -146,12 +166,15 @@ export function DashboardView() {
                 Tạo phòng thi mới
               </h2>
               <p className="text-xs text-slate-500">
-                Bạn làm chủ phòng, thi cùng thí sinh khác & xếp hạng
+                Tạo phòng & làm chủ phòng (CREATE_ROOM)
               </p>
             </div>
           </div>
 
-          <form onSubmit={handleCreateRoom} className="mt-2 flex flex-1 flex-col gap-4">
+          <form
+            onSubmit={handleCreateRoom}
+            className="mt-2 flex flex-1 flex-col gap-4"
+          >
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
                 Tên phòng thi
@@ -168,7 +191,7 @@ export function DashboardView() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Số lượng câu (1–50)
+                  Số câu (1–50)
                 </label>
                 <input
                   type="number"
@@ -181,7 +204,7 @@ export function DashboardView() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Thời gian thi (giây)
+                  Thời gian (giây)
                 </label>
                 <input
                   type="number"
@@ -205,7 +228,73 @@ export function DashboardView() {
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
               >
                 <Trophy className="h-4 w-4" />
-                Tạo phòng & Vào phòng chờ
+                Tạo phòng thi
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* Card 3: Join Waiting Room (Separate Feature) */}
+        <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+          <div className="mb-4 flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+              <DoorOpen className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Vào phòng chờ
+              </h2>
+              <p className="text-xs text-slate-500">
+                Tham gia phòng chưa bắt đầu (JOIN_ROOM)
+              </p>
+            </div>
+          </div>
+
+          <form
+            onSubmit={handleJoinRoom}
+            className="mt-2 flex flex-1 flex-col gap-4"
+          >
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Mã phòng thi (#ID)
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={joinRoomId}
+                onChange={(e) => {
+                  setJoinRoomId(e.target.value);
+                  setJoinError(null);
+                }}
+                placeholder="Ví dụ: 1"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              />
+              <p className="mt-1.5 text-[11px] text-slate-400">
+                Chỉ vào được phòng ở trạng thái <strong>WAITING</strong> (Chưa
+                bắt đầu).
+              </p>
+            </div>
+
+            {joinError && (
+              <p className="text-xs font-medium text-rose-600">{joinError}</p>
+            )}
+
+            <div className="mt-auto space-y-2 pt-2">
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700 disabled:opacity-50"
+              >
+                <DoorOpen className="h-4 w-4" />
+                Vào phòng chờ
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => fetchRooms(true)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+              >
+                Hoặc chọn từ Danh sách phòng
               </button>
             </div>
           </form>
