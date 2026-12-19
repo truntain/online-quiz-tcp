@@ -1,0 +1,12 @@
+{
+  "name": "online-quiz-tcp-bridge",
+  "version": "1.0.0",
+  "description": "1-to-1 WebSocket-to-TCP Bridge for online-quiz-tcp C Server",
+  "main": "bridge.js",
+  "scripts": {
+    "start": "node bridge.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

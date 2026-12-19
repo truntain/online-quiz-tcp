@@ -13,3 +13,9 @@ data/rooms_history.txt
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Web Client (Node.js Bridge & Next.js)
+node_modules/
+.next/
+out/
+web-client/**/next-env.d.ts
