@@ -16,7 +16,7 @@ void lb_init(LineBuffer *lb) {
 }
 
 int lb_recv_data(int sockfd, LineBuffer *lb) {
-    if (!lb) return -1;
+    if (sockfd < 0 || !lb) return -1;
 
     if (lb->len >= sizeof(lb->buf) - 1) {
         /* Buffer full without a newline delimiter */
@@ -79,6 +79,7 @@ int lb_pop_line(LineBuffer *lb, char *out, size_t out_size) {
 }
 
 int send_all(int sockfd, const char *data, size_t len) {
+    if (sockfd < 0 || (!data && len > 0)) return -1;
     size_t total = 0;
     while (total < len) {
         ssize_t n;
@@ -95,7 +96,7 @@ int send_all(int sockfd, const char *data, size_t len) {
 }
 
 int send_line(int sockfd, const char *line) {
-    if (!line) return -1;
+    if (sockfd < 0 || !line) return -1;
 
     size_t len = strlen(line);
     if (len > 0 && line[len - 1] == '\n') {
