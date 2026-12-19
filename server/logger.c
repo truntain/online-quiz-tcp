@@ -14,28 +14,60 @@ static void format_timestamp(char *buf, size_t size) {
     strftime(buf, size, "%Y-%m-%d %H:%M:%S", &tm_now);
 }
 
-/* Mask password field for REGISTER and LOGIN commands before logging */
+/*
+ * Sanitize a command before writing to server.log:
+ * - Mask password field for REGISTER and LOGIN commands (***).
+ * - Replace double quotes and control characters so CMD="..." stays well-formed.
+ * - Truncate overly long commands (e.g., 50-question SUBMIT_EXAM) with "...".
+ */
 static void sanitize_command(const char *cmd, char *out, size_t out_size) {
-    if (!cmd || out_size == 0) {
-        if (out && out_size > 0) out[0] = '\0';
+    if (!out || out_size == 0) return;
+    if (!cmd) {
+        out[0] = '\0';
         return;
     }
+
+    size_t out_len = 0;
 
     if (strncmp(cmd, "LOGIN|", 6) == 0 || strncmp(cmd, "REGISTER|", 9) == 0) {
         const char *first_bar = strchr(cmd, '|');
         const char *second_bar = first_bar ? strchr(first_bar + 1, '|') : NULL;
         if (second_bar) {
             size_t prefix_len = (size_t)(second_bar - cmd + 1);
-            if (prefix_len + 4 < out_size) {
+            if (prefix_len + 4 <= out_size) {
                 memcpy(out, cmd, prefix_len);
                 memcpy(out + prefix_len, "***", 4);
-                return;
+                out_len = prefix_len + 3;
             }
         }
     }
 
-    strncpy(out, cmd, out_size - 1);
-    out[out_size - 1] = '\0';
+    if (out_len == 0) {
+        size_t cmd_len = strlen(cmd);
+        if (cmd_len >= out_size) {
+            size_t keep = (out_size > 4) ? (out_size - 4) : (out_size - 1);
+            memcpy(out, cmd, keep);
+            if (out_size > 4) {
+                memcpy(out + keep, "...", 4);
+                out_len = keep + 3;
+            } else {
+                out[keep] = '\0';
+                out_len = keep;
+            }
+        } else {
+            memcpy(out, cmd, cmd_len + 1);
+            out_len = cmd_len;
+        }
+    }
+
+    for (size_t i = 0; i < out_len; i++) {
+        unsigned char c = (unsigned char)out[i];
+        if (c == '"') {
+            out[i] = '\'';
+        } else if (c < 0x20 || c == 0x7f) {
+            out[i] = ' ';
+        }
+    }
 }
 
 int logger_init(const char *filepath) {
