@@ -256,11 +256,23 @@ static void run_quiz_loop(ClientContext *ctx, int is_exam, int session_id,
         time_t now = time(NULL);
         long remaining = (long)(deadline - now);
 
-        /* 2. Auto-submit when countdown reaches 0 */
+        /* 2. Handle countdown reaching 0 */
         if (!submitted && remaining <= 0) {
-            printf("\n\n[HET GIO] Dang tu dong nop bai len Server...\n");
-            fflush(stdout);
-            send_submit_command(ctx, is_exam, session_id, questions, answers, total);
+            if (is_exam) {
+                /*
+                 * In Exam Mode, every answer is already persisted via SAVE_ANS and
+                 * Server's 1Hz exam_tick_check() is authoritative for timeout grading.
+                 * Do NOT send a racing SUBMIT_EXAM here, otherwise Server may reply
+                 * with an extra 403|ROOM_NOT_ONGOING after 200|EXAM_ENDED and desync
+                 * subsequent menu responses.
+                 */
+                printf("\n\n[HET GIO] Dang cho Server chot ket qua...\n");
+                fflush(stdout);
+            } else {
+                printf("\n\n[HET GIO] Dang tu dong nop bai len Server...\n");
+                fflush(stdout);
+                send_submit_command(ctx, is_exam, session_id, questions, answers, total);
+            }
             submitted = 1;
             wait_after_submit = now + 5;
         }

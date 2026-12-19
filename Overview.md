@@ -369,7 +369,7 @@ sequenceDiagram
 - **Bắt đầu thi & Broadcast Đề (`server/exam_handler.c` -- #10 - 1.0đ):** Xử lý `START_EXAM` trên Server (kiểm tra phòng & quyền chủ phòng qua `room_manager.h`) — đổi phòng sang `ONGOING`, ghi `start_time`, trộn đề và **broadcast** đồng loạt `200|EXAM_STARTED|...` tới mọi thí sinh trong phòng.
 - **Nộp bài Sớm & Hết giờ (#11 - 3.0đ):**
   - Trên Server (`server/exam_handler.c`): Xử lý `SAVE_ANS`, `SUBMIT_EXAM` (chấm điểm nộp sớm `EARLY`, trả `SUBMIT_ACK`) và hàm **`exam_tick_check(now)`** chạy mỗi 1s từ vòng lặp `select()` để tự chốt phòng quá giờ, chấm các thí sinh chưa nộp (`TIMEOUT`), gọi `room_save_finished_to_history()` lưu lịch sử và đẩy `EXAM_ENDED` tới từng thí sinh.
-  - Trên Client (`client/exam_runner.c`): Cài đặt `run_practice_ui()` và `run_exam_ui()` — tách chuỗi `<ds_cau_hoi>`, hiển thị câu hỏi, dùng **`select(STDIN_FILENO, sockfd)` với `timeout = 1s`** đếm ngược thời gian thực, cho phép nộp sớm, tự gửi `SUBMIT_EXAM` khi hết giờ và xử lý ngay bản tin `EXAM_ENDED` từ Server.
+  - Trên Client (`client/exam_runner.c`): Cài đặt `run_practice_ui()` và `run_exam_ui()` — tách chuỗi `<ds_cau_hoi>`, hiển thị câu hỏi, dùng **`select(STDIN_FILENO, sockfd)` với `timeout = 1s`** đếm ngược thời gian thực, gửi `SAVE_ANS` mỗi khi chọn đáp án ở chế độ thi, cho phép nộp sớm (`s`), tự gửi `SUBMIT_PRACTICE` khi hết giờ luyện tập và chờ nhận `200|EXAM_ENDED` chuẩn từ Server khi hết giờ phòng thi (tránh race condition gây lệch gói `403|ROOM_NOT_ONGOING`).
 - **Ghi log hoạt động (#13 - 1.0đ):** Bảo trì và hoàn thiện `server/logger.h/.c` (đã có khung Base), đảm bảo mọi sự kiện nghiệp vụ mới (luyện tập, tạo/vào phòng, bắt đầu thi, nộp bài, hết giờ tự chốt) đều được ghi đầy đủ ra `data/server.log` với timestamp, `IP:Port`, `username`, lệnh và mã phản hồi.
 
 > **Quy ước tách module chống xung đột Git (ĐÃ CHỐT — Phương án 1) & Lưu ý vấn đáp:**
@@ -384,78 +384,79 @@ sequenceDiagram
 - [x] Khởi tạo cấu trúc thư mục (`common/`, `server/`, `client/`, `data/`), `.gitignore`, `README.md` và `Makefile` build cả `server_app` và `client_app`.
 - [x] Chốt `common/protocol.h` + `common/types.h` (tên lệnh, ký tự phân tách `|`, `;`, `~`, mã lỗi, struct dùng chung).
 - [x] Thành hoàn thành `common/framing.c` để cả Server và Client có sẵn hàm đọc/ghi dòng `\n`.
-- [x] Thành dựng xong toàn bộ **Project Base** cho cả 3 thành viên (Server chạy được Auth/Session/Log + stub `TODO(Vinh)`, Client chạy được kết nối console realtime + stub `TODO(Tuan)`, và 10 câu hỏi mẫu trong `data/questions.txt`).
-- [ ] Tuấn mở rộng file dữ liệu mẫu `data/questions.txt` từ 10 câu lên tối thiểu 40–50 câu hỏi.
+- [x] Thành dựng xong toàn bộ **Project Base** cho cả 3 thành viên (Server chạy được Auth/Session/Log, Client chạy được kết nối console realtime, và 10 câu hỏi mẫu trong `data/questions.txt`).
+- [x] Tuấn mở rộng file dữ liệu `data/questions.txt` từ 10 câu lên **50 câu hỏi** chuẩn định dạng.
 - [x] Nghiệm thu build `make` trên WSL/Linux và push Project Base lên nhánh `main` để 3 thành viên tách nhánh.
 
 #### Giai đoạn 2: Phát triển song song 3 nhánh (Ngày 3 – Ngày 10)
-- [ ] **Ngày 3 – 5:**
+- [x] **Ngày 3 – 5:**
   - Thành: Hoàn thiện & kiểm thử Core Server (`select()`), `session.c`, `auth_handler.c`, `net_client.c`, `ui_auth_loop()`.
   - Vinh: Tạo `server/room_manager.h/.c`, hoàn thiện lưu/nạp `rooms_history.txt` trong `server/storage.c` và cụm lệnh `CREATE_ROOM`, `LIST_ROOMS`, `JOIN_ROOM`, `LEAVE_ROOM`, `VIEW_RESULTS` + quyền `403`.
-  - Tuấn: Tạo `server/question_bank.h/.c`, mở rộng `data/questions.txt`, xong chế độ luyện tập (`START_PRACTICE`, `SUBMIT_PRACTICE`) và test `common/framing.c` (TC01/TC02).
-- [ ] **Ngày 6 – 10:**
-  - Thành: Hỗ trợ tích hợp `Makefile` & `server.c`, kiểm tra xử lý ngắt kết nối đột ngột (`Ctrl+C`) và kiểm quyền `401`.
+  - Tuấn: Tạo `server/question_bank.h/.c`, mở rộng `data/questions.txt` lên 50 câu, xong chế độ luyện tập (`START_PRACTICE`, `SUBMIT_PRACTICE`) và kiểm thử `common/framing.c`.
+- [x] **Ngày 6 – 10:**
+  - Thành: Tích hợp `Makefile` & `server.c`, kiểm tra xử lý ngắt kết nối đột ngột (`Ctrl+C`) và kiểm quyền `401`.
   - Vinh: Hoàn thiện giao diện Client (`ui_main_loop()`, phòng chờ realtime `ui_waiting_room_loop()` dùng `select()`, hiển thị bảng phòng & bảng điểm) và xử lý `room_on_disconnect_waiting()`.
   - Tuấn: Hoàn thiện `START_EXAM` broadcast, `SAVE_ANS`/`SUBMIT_EXAM`, bộ đếm hết giờ `exam_tick_check()`, màn hình làm bài đếm ngược (`client/exam_runner.c`) và hoàn thiện log nghiệp vụ trong `server/logger.c`.
 
 #### Giai đoạn 3: Tích hợp, Kiểm thử ngoại lệ & Viết báo cáo (Ngày 11 – Ngày 14)
-- [ ] **Ngày 11 – 12:** Ghép nối toàn hệ thống; chạy thử nghiệm 1 Server với 4–5 cửa sổ Terminal Client cùng lúc.
-- [ ] **Ngày 13:** Chạy bộ kiểm thử Edge Cases (bảng mục 9 bên dưới), vá lỗi rò rỉ bộ nhớ (`valgrind`) và lỗi biên chuỗi C (`strncpy`/`snprintf`).
+- [x] **Ngày 11 – 12:** Hợp nhất toàn bộ 3 nhánh lên `main`, tích hợp `room_manager.h` với `exam_handler.c`, biên dịch `gcc -Wall -Wextra` đạt **0 lỗi, 0 cảnh báo**; chạy thử nghiệm 1 Server với 3+ cửa sổ Terminal Client cùng lúc và vá lỗi race condition hết giờ trong `client/exam_runner.c`.
+- [ ] **Ngày 13:** Chạy lại đầy đủ bộ kiểm thử Edge Cases (TC01–TC09 ở mục 9) và kiểm tra rò rỉ bộ nhớ (`valgrind`).
 - [ ] **Ngày 14:** Hoàn thiện Báo cáo đồ án (Mô tả bài toán, Kiến trúc, Đặc tả giao thức, Sequence Diagrams, Ảnh chụp màn hình demo & Log thực tế) và chuẩn bị kịch bản demo vấn đáp cho 3 thành viên.
 
 ---
 
-## 8. Danh sách Thành phần Project Base (Đã khởi tạo cho cả 3 thành viên)
+## 8. Danh sách Thành phần Hệ thống (Đã tích hợp hoàn chỉnh trên `main`)
 
-Toàn bộ **Project Base** (khung thư mục, `Makefile`, giao ước `common/`, khung Server, khung Client và dữ liệu mẫu) đã được khởi tạo xong để cả 3 thành viên kéo từ nhánh `main` về và phát triển song song theo các điểm đánh dấu `TODO(Vinh)` và `TODO(Tuan)`.
+Toàn bộ mã nguồn của cả 3 thành viên đã được hợp nhất lên nhánh `main`, biên dịch sạch với `-Wall -Wextra` và kiểm thử đa Client trên WSL/Linux.
 
-### 8.1. Nhóm 1: Cấu hình Repository & Build
-| File | Mục đích & Nội dung đã tạo | Trạng thái |
+### 8.1. Nhóm 1: Cấu hình Repository, Build & Tài liệu
+| File | Mục đích & Nội dung | Trạng thái |
 | :--- | :--- | :---: |
-| `.gitignore` | Bỏ qua `build/`, `*.o`, `server_app`, `client_app`, và các file sinh lúc chạy (`data/server.log`, `data/users.txt`, `data/rooms_history.txt`). | **Đã tạo** |
-| `Makefile` | Biên dịch chuẩn `gcc -Wall -Wextra -g -Icommon`, sinh 2 binary `server_app` và `client_app`, có sẵn `all`, `server`, `client`, `clean`, `run-server`, `run-client`. | **Đã tạo** |
-| `README.md` | Hướng dẫn môi trường WSL/Linux, lệnh `make`, lệnh chạy Server/Client, danh sách `TODO` cho từng thành viên và quy ước nhánh Git. | **Đã tạo** |
+| `.gitignore` | Bỏ qua `build/`, `*.o`, `server_app`, `client_app`, và các file runtime (`data/server.log`, `data/users.txt`, `data/rooms_history.txt`). | **Hoàn chỉnh** |
+| `Makefile` | Biên dịch chuẩn `gcc -Wall -Wextra -g -Icommon`, gom đủ `room_manager.c` + `question_bank.c`, sinh 2 binary `server_app` và `client_app`. | **Hoàn chỉnh** |
+| `README.md` | Hướng dẫn môi trường WSL/Linux, lệnh biên dịch (`make` & `gcc`), lệnh chạy Server/Client và kịch bản kiểm thử nhanh. | **Hoàn chỉnh** |
+| `docs/WEB_UI_PLAN.md` | Kế hoạch mở rộng giao diện Web (Next.js + TypeScript + Node.js WS↔TCP Bridge) tương thích 100% với C Server. | **Đã tạo** |
 
 ### 8.2. Nhóm 2: Tầng giao ước dùng chung (`common/`) — *Thành (`protocol`/`types`) & Tuấn (`framing` #1)*
 | File | Nội dung đã cài đặt | Trạng thái |
 | :--- | :--- | :---: |
 | `common/protocol.h` | *(Thành)* Toàn bộ hằng số: `DEFAULT_PORT (8888)`, `MAX_LINE_LEN (16384)`, `MAX_CLIENTS (64)`, `MAX_ROOMS (50)`, `MAX_QUESTIONS (200)`, ký tự phân tách (`\|`, `;`, `~`, `,`, `:`), tên 13 lệnh và mã phản hồi (`200`, `400`, `401`, `403`, `404`). | **Hoàn chỉnh** |
 | `common/types.h` | *(Thành)* Các `enum` & `struct` dùng chung: `RoomStatus`, `SubmitStatus`, `Question`, `RoomSummary`, `ResultEntry`. | **Hoàn chỉnh** |
-| `common/framing.h` & `common/framing.c` | *(Base Thành tạo sẵn, Tuấn tiếp quản #1)* Cấu trúc `LineBuffer` và các hàm `lb_init()`, `lb_recv_data()`, `lb_pop_line()`, `send_all()`, `send_line()` xử lý dính/phân mảnh gói TCP; Tuấn chịu trách nhiệm test & bảo đảm truyền gói đề thi lớn. | **Base + Tuấn tiếp quản** |
+| `common/framing.h` & `common/framing.c` | *(Thành + Tuấn #1)* Cấu trúc `LineBuffer` và các hàm `lb_init()`, `lb_recv_data()`, `lb_pop_line()`, `send_all()`, `send_line()` xử lý triệt để dính/phân mảnh gói TCP kể cả đề thi kích thước lớn. | **Hoàn chỉnh** |
 
-### 8.3. Nhóm 3: Khung Server (`server/`)
-| File | Nội dung đã cài đặt & Việc cần làm tiếp | Trạng thái |
+### 8.3. Nhóm 3: Server (`server/`)
+| File | Nội dung đã cài đặt | Trạng thái |
 | :--- | :--- | :---: |
-| `server/server.c` | *(Thành)* Khởi tạo socket (`SO_REUSEADDR`, bỏ qua `SIGPIPE`), vòng lặp `select()` với `timeout = 1s`, tách dòng bằng `framing.c`, chặn `401\|NOT_LOGGED_IN`, gọi `exam_tick_check()` mỗi giây và dọn phiên khi ngắt kết nối. | **Hoàn chỉnh (Thành)** |
-| `server/session.h/.c` | *(Thành)* Quản lý mảng `ClientSession`, tìm theo `sockfd` và `username`, dọn dẹp sạch khi ngắt kết nối. | **Hoàn chỉnh (Thành)** |
-| `server/auth_handler.h/.c` | *(Thành)* Xử lý `REGISTER`, `LOGIN` (kiểm tra hợp lệ + chặn đăng nhập trùng 2 nơi), `LOGOUT`. | **Hoàn chỉnh (Thành)** |
-| `server/logger.h/.c` | *(Base Thành tạo sẵn, Tuấn tiếp quản #13)* Ghi nhật ký chuẩn hóa ra `data/server.log` kèm `fflush()`, tự động che mật khẩu `***`. Tuấn bổ sung log cho mọi lệnh phòng thi, luyện tập, nộp bài & hết giờ. | **Base + `TODO(Tuan)`** |
-| `server/storage.h/.c` | Đã cài đặt đọc/ghi `data/users.txt` *(Thành)*. `TODO(Vinh)`: cài đặt `storage_append_room_history()` và nạp đầy đủ `ROOM` + `RESULT` từ `data/rooms_history.txt`. *(Nạp `questions.txt` tách sang `server/question_bank.h/.c` của Tuấn).* | **Base + `TODO(Vinh)`** |
-| `server/room_manager.h/.c` | *(Vinh tạo mới — Phương án 1)* Quản lý `ExamRoom`, kiểm quyền `403`, xử lý `CREATE_ROOM`, `LIST_ROOMS`, `JOIN_ROOM`, `LEAVE_ROOM`, `VIEW_RESULTS`, `room_on_disconnect_waiting()` và expose helper cho Tuấn. | **Tạo mới (`TODO(Vinh)`)** |
-| `server/question_bank.h/.c` | *(Tuấn tạo mới — Phương án 1)* Nạp `data/questions.txt` (40–50 câu) lên RAM và trộn đề ngẫu nhiên (Fisher–Yates). | **Tạo mới (`TODO(Tuan)`)** |
-| `server/exam_handler.h/.c` | Chốt sẵn 4 hàm `exam_init()`, `handle_exam_command()`, `exam_tick_check()`, `exam_on_disconnect()`. Gọi sang `room_manager` (Vinh) cho lệnh phòng và `TODO(Tuan)` cài đặt luyện tập, `START_EXAM` broadcast, `SAVE_ANS`/`SUBMIT_EXAM` & `exam_tick_check()`. | **Stub + `TODO(Tuan)`** |
+| `server/server.c` | *(Thành)* Khởi tạo socket (`SO_REUSEADDR`, bỏ qua `SIGPIPE`), vòng lặp `select()` với `timeout = 1s`, tách dòng bằng `framing.c`, chặn `401\|NOT_LOGGED_IN`, gọi `exam_tick_check()` mỗi giây và dọn phiên khi ngắt kết nối. | **Hoàn chỉnh** |
+| `server/session.h/.c` | *(Thành)* Quản lý mảng `ClientSession`, tìm theo `sockfd` và `username`, dọn dẹp sạch khi ngắt kết nối. | **Hoàn chỉnh** |
+| `server/auth_handler.h/.c` | *(Thành)* Xử lý `REGISTER`, `LOGIN` (kiểm tra hợp lệ + chặn đăng nhập trùng 2 nơi), `LOGOUT`. | **Hoàn chỉnh** |
+| `server/logger.h/.c` | *(Thành + Tuấn #13)* Ghi nhật ký chuẩn hóa ra `data/server.log` kèm `fflush()`, tự động che mật khẩu `***`, ghi đầy đủ log hệ thống và mọi lệnh nghiệp vụ. | **Hoàn chỉnh** |
+| `server/storage.h/.c` | *(Thành + Vinh + Tuấn)* Đọc/ghi `data/users.txt` (Thành), nạp `data/questions.txt` (Tuấn), đọc/ghi bền vững `ROOM` + `RESULT` vào `data/rooms_history.txt` (Vinh). | **Hoàn chỉnh** |
+| `server/room_manager.h/.c` | *(Vinh #5, #7, #8, #9, #12)* Quản lý `ExamRoom`, kiểm quyền `403`, xử lý `CREATE_ROOM`, `LIST_ROOMS`, `JOIN_ROOM`, `LEAVE_ROOM`, `VIEW_RESULTS`, `room_on_disconnect_waiting()` và expose helper dùng chung. | **Hoàn chỉnh** |
+| `server/question_bank.h/.c` | *(Tuấn #6, #10)* Nạp 50 câu hỏi từ `data/questions.txt` lên RAM, trộn ngẫu nhiên Fisher–Yates, đóng gói `<ds_cau_hoi>` không kèm đáp án và chấm bài. | **Hoàn chỉnh** |
+| `server/exam_handler.h/.c` | *(Vinh + Tuấn #6, #10, #11)* Điều phối lệnh phòng sang `room_manager`, xử lý Luyện tập (`START_PRACTICE`/`SUBMIT_PRACTICE`), `START_EXAM` broadcast, `SAVE_ANS`/`SUBMIT_EXAM`, `exam_tick_check()` 1Hz tự chốt hết giờ và lưu lịch sử qua `room_save_finished_to_history()`. | **Hoàn chỉnh** |
 
-### 8.4. Nhóm 4: Khung Client (`client/`)
-| File | Nội dung đã cài đặt & Việc cần làm tiếp | Trạng thái |
+### 8.4. Nhóm 4: Client (`client/`)
+| File | Nội dung đã cài đặt | Trạng thái |
 | :--- | :--- | :---: |
-| `client/net_client.h/.c` | *(Thành)* Kết nối TCP `net_connect()`, gửi dòng `net_send_cmd()`, đọc dòng `net_recv_line()` dùng chung `common/framing.c`, ngắt kết nối `net_disconnect()`. | **Hoàn chỉnh (Thành)** |
-| `client/client.c` | *(Thành)* Nhận `<server_ip> [port] [--raw]`, chạy mặc định luồng `ui_auth_loop()` $\rightarrow$ `ui_main_loop()`, đồng thời giữ cờ `--raw` để test giao thức trực tiếp. | **Hoàn chỉnh (Thành)** |
-| `client/ui_menu.h/.c` | Đã cài đặt hoàn chỉnh `ui_auth_loop()` *(Thành)* cho Đăng ký / Đăng nhập / Thoát; giữ stub `TODO(Vinh)` cho `ui_main_loop()` & `ui_waiting_room_loop()`. | **Auth xong + `TODO(Vinh)`** |
-| `client/exam_runner.h/.c` | Chốt chữ ký `run_practice_ui()`, `run_exam_ui()` nhận trực tiếp chuỗi `<ds_cau_hoi>` từ Server (`TODO(Tuan)`). | **Stub + `TODO(Tuan)`** |
+| `client/net_client.h/.c` | *(Thành)* Kết nối TCP `net_connect()`, gửi dòng `net_send_cmd()`, đọc dòng `net_recv_line()` dùng chung `common/framing.c`, ngắt kết nối `net_disconnect()`. | **Hoàn chỉnh** |
+| `client/client.c` | *(Thành)* Nhận `<server_ip> [port] [--raw]`, chạy mặc định luồng `ui_auth_loop()` $\rightarrow$ `ui_main_loop()`, đồng thời giữ cờ `--raw` để test giao thức trực tiếp. | **Hoàn chỉnh** |
+| `client/ui_menu.h/.c` | *(Thành + Vinh)* Hoàn thiện `ui_auth_loop()` (Đăng ký/Đăng nhập), `ui_main_loop()` (Menu chính, bảng danh sách phòng, bảng điểm) và `ui_waiting_room_loop()` dùng `select(STDIN_FILENO, sockfd)` realtime. | **Hoàn chỉnh** |
+| `client/exam_runner.h/.c` | *(Tuấn #6, #11)* Hoàn thiện `run_practice_ui()` và `run_exam_ui()` với `select()` đếm ngược 1s, chọn/sửa đáp án (`SAVE_ANS`), nộp sớm (`s`), chờ Server chốt hết giờ (`EXAM_ENDED`) không bị lệch gói. | **Hoàn chỉnh** |
 
-### 8.5. Nhóm 5: Thư mục dữ liệu mẫu (`data/`)
-| File | Nội dung đã khởi tạo | Trạng thái |
+### 8.5. Nhóm 5: Thư mục dữ liệu (`data/`)
+| File | Nội dung | Trạng thái |
 | :--- | :--- | :---: |
-| `data/.gitkeep` | Giữ thư mục `data/` luôn tồn tại trong Git. | **Đã tạo** |
-| `data/questions.txt` | Đã tạo sẵn 10 câu hỏi mẫu chuẩn định dạng `id\|question\|A\|B\|C\|D\|ans`. `TODO(Tuan)`: bổ sung lên 40–50 câu. | **Đã tạo (10 câu mẫu)** |
-| `data/users.txt`, `data/rooms_history.txt`, `data/server.log` | Tự động tạo rỗng khi Server khởi động (`storage_init()` & `logger_init()`). | **Tự động sinh** |
+| `data/.gitkeep` | Giữ thư mục `data/` luôn tồn tại trong Git. | **Hoàn chỉnh** |
+| `data/questions.txt` | **50 câu hỏi trắc nghiệm** về Mạng máy tính & Lập trình mạng C POSIX chuẩn định dạng `id\|question\|A\|B\|C\|D\|ans`. | **Hoàn chỉnh (50 câu)** |
+| `data/users.txt`, `data/rooms_history.txt`, `data/server.log` | Tự động tạo & cập nhật bền vững khi Server hoạt động (`storage_init()` & `logger_init()`). | **Tự động sinh** |
 
-### 8.6. Tiêu chí nghiệm thu Project Base trên WSL/Linux (Definition of Done)
-- [ ] Chạy `make` thành công, sinh ra `server_app` và `client_app` với **0 lỗi, 0 cảnh báo** (`-Wall -Wextra`).
-- [ ] Chạy `./server_app 8888` và mở ít nhất 2 cửa sổ `./client_app 127.0.0.1 8888` kết nối đồng thời không bị treo.
-- [ ] Thử `REGISTER`, `LOGIN` trùng 2 cửa sổ, `LIST_ROOMS` khi chưa login (`401`) và kiểm tra `data/server.log` + `data/users.txt`.
-- [ ] Đóng đột ngột 1 Client bằng `Ctrl+C` $\rightarrow$ Server ghi nhận ngắt kết nối, dọn `ClientSession` và không bị crash.
-- [ ] Push toàn bộ Project Base lên nhánh `main` để 3 thành viên tạo nhánh riêng bắt đầu Giai đoạn 2.
+### 8.6. Tiêu chí nghiệm thu Hệ thống trên WSL/Linux (Definition of Done)
+- [x] Chạy `make` / `gcc -Wall -Wextra` thành công, sinh ra `server_app` và `client_app` với **0 lỗi, 0 cảnh báo**.
+- [x] Chạy `./server_app 8888` và mở đồng thời nhiều cửa sổ `./client_app 127.0.0.1 8888` kết nối không bị treo.
+- [x] Kiểm thử thành công `REGISTER`, `LOGIN` trùng 2 cửa sổ, `LIST_ROOMS` khi chưa login (`401`), luyện tập, tạo/vào phòng, bắt đầu thi broadcast, nộp sớm (`EARLY`), hết giờ tự chốt (`TIMEOUT`) và xem bảng điểm.
+- [x] Đóng đột ngột Client bằng `Ctrl+C` $\rightarrow$ Server ghi nhận ngắt kết nối, dọn `ClientSession` và không bị crash.
+- [x] Hợp nhất đầy đủ code cả 3 thành viên (Thành, Vinh, Tuấn) lên nhánh `main`.
 
 ---
 
